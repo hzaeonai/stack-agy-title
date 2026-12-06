@@ -1,0 +1,11 @@
+{
+  "stack-agy-title": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "/opt/homebrew/bin/python3 ./scripts/stack_agy_title.py hook || /usr/local/bin/python3 ./scripts/stack_agy_title.py hook || python3 ./scripts/stack_agy_title.py hook || python ./scripts/stack_agy_title.py hook || py -3 ./scripts/stack_agy_title.py hook",
+        "timeout": 10
+      }
+    ]
+  }
+}
