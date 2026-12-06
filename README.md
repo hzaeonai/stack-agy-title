@@ -7,6 +7,15 @@
 
 <!-- stack-readme:masthead:end -->
 
+<!-- stack-readme:hero:start -->
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/stack-readme/hero-dark.svg">
+    <img width="960" src="assets/stack-readme/hero.svg" alt="将 Antigravity 杂乱会话标题整理为「emoji 对象｜目标」结构的前后对比示意图">
+  </picture>
+</p>
+<!-- stack-readme:hero:end -->
+
 ## 使用示例
 
 对比 Antigravity 默认标题与整理后的效果：
@@ -35,6 +44,13 @@
 
 - **未配置外部 API Key**：对话内仍可零成本使用手动改名（`set`）与历史扫描（`batch --list-only`），后台 `Stop` Hook 直接跳过不派生进程。
 - **已配置外部 API Key**：每轮对话结束触发后台 `Stop` Hook，自动判断是否需要更新并保留手动改名锁定。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/workflow-dark.svg">
+    <img width="960" src="assets/readme/workflow.svg" alt="stack-agy-title 工作流程：对话内 Skill 与后台 Stop Hook 两条入口经规范化与保护层后，通过 ConversationService 热刷新或 pbtxt 原子写入更新标题">
+  </picture>
+</p>
 
 <a name="quick-start"></a>
 

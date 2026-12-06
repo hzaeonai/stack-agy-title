@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 330" role="img" aria-labelledby="title desc">
+  <title id="title">stack-agy-title 工作流程（深色）</title>
+  <desc id="desc">展示对话内 Skill 与后台 Stop Hook 两条触发入口经过规范化与保护层，最终通过 ConversationService 热刷新或 pbtxt 原子写入更新 Antigravity 会话标题。</desc>
+  <defs>
+    <marker id="arrow-accent-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M1 1.5L8.5 5 1 8.5z" fill="#9CAEFF"/>
+    </marker>
+    <marker id="arrow-spark-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M1 1.5L8.5 5 1 8.5z" fill="#7FCBFF"/>
+    </marker>
+  </defs>
+  <rect x=".5" y=".5" width="959" height="329" rx="14" fill="#111827" stroke="#475674"/>
+  <g font-family="system-ui, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif">
+    <text x="162" y="34" text-anchor="middle" font-size="13" font-weight="700" letter-spacing="1.2" fill="#AFBED8">01 · 触发入口</text>
+    <text x="480" y="34" text-anchor="middle" font-size="13" font-weight="700" letter-spacing="1.2" fill="#AFBED8">02 · 规范与生成引擎</text>
+    <text x="798" y="34" text-anchor="middle" font-size="13" font-weight="700" letter-spacing="1.2" fill="#AFBED8">03 · 双通道写回</text>
+
+    <!-- Left Top: In-chat Skill -->
+    <rect x="36" y="52" width="252" height="112" rx="12" fill="#1B2539" stroke="#475674" stroke-width="1.5"/>
+    <rect x="52" y="66" width="76" height="22" rx="11" fill="#24304A"/>
+    <text x="90" y="81" text-anchor="middle" font-size="11.5" font-weight="600" fill="#9CAEFF">零 API 费</text>
+    <text x="52" y="110" font-size="16.5" font-weight="700" fill="#E9EFFF">对话内 Skill</text>
+    <text x="52" y="132" font-size="12.5" fill="#AFBED8">主 Agent 直接拟标题</text>
+    <text x="52" y="150" font-size="12.5" fill="#AFBED8">set 单条改名 · batch 扫描</text>
+
+    <!-- Left Bottom: Stop Hook -->
+    <rect x="36" y="186" width="252" height="112" rx="12" fill="#1B2539" stroke="#475674" stroke-width="1.5"/>
+    <rect x="52" y="200" width="84" height="22" rx="11" fill="#1D3148"/>
+    <text x="94" y="215" text-anchor="middle" font-size="11.5" font-weight="600" fill="#7FCBFF">后台非阻塞</text>
+    <text x="52" y="244" font-size="16.5" font-weight="700" fill="#E9EFFF">Stop Hook</text>
+    <text x="52" y="266" font-size="12.5" fill="#AFBED8">无 Key 时直接跳过不派生</text>
+    <text x="52" y="284" font-size="12.5" fill="#AFBED8">有 Key 时派生独立 worker</text>
+
+    <!-- Center: Engine -->
+    <rect x="344" y="52" width="272" height="246" rx="12" fill="#1B2539" stroke="#9CAEFF" stroke-width="1.8"/>
+    <rect x="362" y="68" width="160" height="22" rx="11" fill="#24304A"/>
+    <text x="442" y="83" text-anchor="middle" font-size="11.5" font-weight="600" fill="#9CAEFF">DeepSeek / OpenAI 兼容</text>
+    <text x="362" y="113" font-size="17" font-weight="700" fill="#E9EFFF">规范化与保护层</text>
+    <path d="M362 127H598" stroke="#475674" stroke-width="1"/>
+    <circle cx="368" cy="150" r="3.5" fill="#9CAEFF"/>
+    <text x="380" y="154" font-size="13" fill="#E9EFFF">11 类 emoji 对象｜目标（≤60 字）</text>
+    <circle cx="368" cy="184" r="3.5" fill="#9CAEFF"/>
+    <text x="380" y="188" font-size="13" fill="#E9EFFF">emoji 变体归一化 · 路径/密钥过滤</text>
+    <circle cx="368" cy="218" r="3.5" fill="#7FCBFF"/>
+    <text x="380" y="222" font-size="13" fill="#E9EFFF">手动改名自动锁定 · 纯确认跳过</text>
+    <circle cx="368" cy="252" r="3.5" fill="#7FCBFF"/>
+    <text x="380" y="256" font-size="13" fill="#E9EFFF">瞬时非 JSON / 5xx 自动重试</text>
+    <text x="362" y="282" font-size="11.5" fill="#AFBED8">config.json 0600 落盘 · 输出全脱敏</text>
+
+    <!-- Right Top: ConversationService -->
+    <rect x="672" y="52" width="252" height="112" rx="12" fill="#1B2539" stroke="#475674" stroke-width="1.5"/>
+    <rect x="688" y="66" width="96" height="22" rx="11" fill="#24304A"/>
+    <text x="736" y="81" text-anchor="middle" font-size="11.5" font-weight="600" fill="#9CAEFF">首选 · 热刷新</text>
+    <text x="688" y="110" font-size="16" font-weight="700" fill="#E9EFFF">ConversationService</text>
+    <text x="688" y="132" font-size="12.5" fill="#AFBED8">对话内调用 UpdateConversation</text>
+    <text x="688" y="150" font-size="12.5" fill="#AFBED8">侧边栏标题秒级即时更新</text>
+
+    <!-- Right Bottom: pbtxt fallback -->
+    <rect x="672" y="186" width="252" height="112" rx="12" fill="#1B2539" stroke="#475674" stroke-width="1.5"/>
+    <rect x="688" y="200" width="76" height="22" rx="11" fill="#1D3148"/>
+    <text x="726" y="215" text-anchor="middle" font-size="11.5" font-weight="600" fill="#7FCBFF">后台兜底</text>
+    <text x="688" y="244" font-size="15.5" font-weight="700" fill="#E9EFFF">annotations/*.pbtxt</text>
+    <text x="688" y="266" font-size="12.5" fill="#AFBED8">Hook 无 LS 变量时原子写入</text>
+    <text x="688" y="284" font-size="12.5" fill="#AFBED8">桌面端刷新或重载后同步</text>
+  </g>
+  <path d="M288 108C316 108 316 140 340 140" fill="none" stroke="#9CAEFF" stroke-width="2.2" marker-end="url(#arrow-accent-dark)"/>
+  <path d="M288 242C316 242 316 210 340 210" fill="none" stroke="#7FCBFF" stroke-width="2.2" stroke-dasharray="5 4" marker-end="url(#arrow-spark-dark)"/>
+  <path d="M616 140C644 140 644 108 668 108" fill="none" stroke="#9CAEFF" stroke-width="2.2" marker-end="url(#arrow-accent-dark)"/>
+  <path d="M616 210C644 210 644 242 668 242" fill="none" stroke="#7FCBFF" stroke-width="2.2" stroke-dasharray="5 4" marker-end="url(#arrow-spark-dark)"/>
+</svg>
