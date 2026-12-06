@@ -99,3 +99,18 @@ description: >-
   python3 <RUN> rename
   python3 <RUN> rename --apply
   ```
+
+---
+
+## 三、未配置外部 LLM API 时的行为（重要）
+
+即使安装用户**没有配置**外部 LLM（`api_key` 为空且无环境变量）：
+
+- **仍然可以正常使用的功能（零额外 API 费用）**：
+  - **对话内手动改名**：主 Agent 直接按规范拟定标题，调用 `set --title "..."` 写入并热刷新侧边栏；**绝不能**因为 `api_key_configured` 为 `false` 而拒绝用户手动改名请求。
+  - **历史会话批量整理**：调用 `batch --list-only` 扫描未格式化会话摘要，由主 Agent 逐条拟定标题预览，用户确认后逐条用 `set <UUID> --title "..."` 写回。
+  - **本地管理与检查**：`lock`、`unlock`、`status`、`doctor`（不带 `--test-api`）均正常运行。
+- **不生效的功能**：
+  - **后台 `Stop` Hook 自动命名**：静默直接跳过（不派生后台子进程、不报错、不卡顿）。
+  - **显式调用外部模型的命令**（`rename`、不带 `--list-only` 的 `batch`、`doctor --test-api`）：返回明确提示，引导先配置 `base_url` 与 `api_key`。
+

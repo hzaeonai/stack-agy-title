@@ -1,6 +1,6 @@
 {
   "name": "stack-agy-title",
-  "displayName": "Stack AGY Title",
+  "displayName": "stack-agy-title",
   "version": "0.1.0",
   "description": "个人定制版 Antigravity 会话标题自动整理插件：支持 DeepSeek/OpenAI 兼容 API 后台自动整理、对话内零成本手动改名与历史会话批量整理，保护手动标题。",
   "author": {

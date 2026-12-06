@@ -45,3 +45,10 @@ python3 "$RUN" unlock <会话UUID>
 python3 "$RUN" pause
 python3 "$RUN" resume
 ```
+
+## 未配置外部 LLM API 时会发生什么？
+
+- **Skill 与零成本能力完全可用**：对话内让 Antigravity 改名（`set`）或扫描整理历史会话（`batch --list-only` + 主 Agent 拟标题）都不依赖外部 API Key，照常热刷新侧边栏；`lock` / `unlock` / `status` / `doctor` 也均正常。
+- **后台自动命名不会触发（静默跳过）**：`Stop` Hook 检测到未配置 `api_key` 时会立刻返回，不派生后台子进程、不报错也不影响对话速度。
+- **显式外部模型命令会提示先配置**：运行 `rename`、不带 `--list-only` 的 `batch` 或 `doctor --test-api` 时，会明确提示先配置 `base_url` 与 `api_key`。
+

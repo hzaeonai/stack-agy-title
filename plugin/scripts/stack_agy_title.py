@@ -703,6 +703,8 @@ def is_desktop_hook_event(event: dict) -> bool:
 def dispatch_hook(root: Path, config: dict) -> None:
     if os.environ.get("STACK_AGY_TITLE_WORKER") == "1" or not config["enabled"]:
         return
+    if not resolve_api_key(config):
+        return
     raw = sys.stdin.read(1024 * 1024)
     if not raw.strip():
         return

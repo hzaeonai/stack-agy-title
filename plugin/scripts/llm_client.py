@@ -28,6 +28,8 @@ class ModelSkipped(LLMError):
 DEFAULT_PROVIDER = "deepseek"
 DEFAULT_BASE_URL = "https://api.deepseek.com"
 DEFAULT_MODEL = "deepseek-chat"
+RETRYABLE_HTTP_CODES = {408, 429, 500, 502, 503, 504}
+DEFAULT_MAX_RETRIES = 1
 
 
 def build_chat_completions_url(base_url: str) -> str:
@@ -147,47 +149,95 @@ def _extract_message_content(response_json: dict) -> str:
     raise LLMError("接口响应 message.content 为空")
 
 
-def call_chat_completion(config: dict, messages: list[dict], *, timeout: float, use_json_mode: bool = True) -> tuple[dict, dict]:
+def call_chat_completion(
+    config: dict,
+    messages: list[dict],
+    *,
+    timeout: float,
+    use_json_mode: bool = True,
+    max_retries: int = DEFAULT_MAX_RETRIES,
+    retry_delay: float = 0.4,
+) -> tuple[dict, dict]:
     api_key = resolve_api_key(config)
     if not api_key:
         raise LLMError("未配置 api_key（请先通过 configure 设置或提供 STACK_AGY_TITLE_API_KEY / DEEPSEEK_API_KEY）")
     url = build_chat_completions_url(config.get("base_url") or DEFAULT_BASE_URL)
-    payload: dict = {
+    base_payload: dict = {
         "model": config.get("model") or DEFAULT_MODEL,
         "messages": messages,
         "temperature": float(config.get("temperature", 0.2)),
         "max_tokens": int(config.get("max_tokens", 256)),
     }
     if use_json_mode:
-        payload["response_format"] = {"type": "json_object"}
+        base_payload["response_format"] = {"type": "json_object"}
     use_env_proxy = bool(config.get("use_env_proxy", True))
-    try:
-        resp = _post_json(url, api_key, payload, timeout=timeout, use_env_proxy=use_env_proxy)
-    except urllib.error.HTTPError as exc:
-        try:
-            detail = exc.read().decode("utf-8", errors="replace")[:300]
-        finally:
-            exc.close()
-        if exc.code == 400 and use_json_mode and "response_format" in detail.lower():
-            payload.pop("response_format", None)
-            try:
-                resp = _post_json(url, api_key, payload, timeout=timeout, use_env_proxy=use_env_proxy)
-            except urllib.error.HTTPError as retry_exc:
-                try:
-                    retry_detail = retry_exc.read().decode("utf-8", errors="replace")[:300]
-                finally:
-                    retry_exc.close()
-                raise LLMError(f"API HTTP {retry_exc.code}: {retry_detail}") from retry_exc
-            except (OSError, ValueError) as retry_exc:
-                raise LLMError(f"API 请求失败：{retry_exc}") from retry_exc
-        else:
-            raise LLMError(f"API HTTP {exc.code}: {detail}") from exc
-    except (OSError, ValueError) as exc:
-        raise LLMError(f"API 请求失败：{exc}") from exc
+    deadline = time.monotonic() + max(5.0, timeout)
+    last_err: LLMError | None = None
 
-    usage = normalize_usage(resp.get("usage"))
-    content = _extract_message_content(resp)
-    return extract_json_object(content), usage
+    for attempt_idx in range(max(0, max_retries) + 1):
+        rem = deadline - time.monotonic()
+        if attempt_idx > 0 and rem <= 1.0:
+            break
+        payload = dict(base_payload)
+        try:
+            try:
+                resp = _post_json(url, api_key, payload, timeout=max(5.0, rem), use_env_proxy=use_env_proxy)
+            except urllib.error.HTTPError as exc:
+                try:
+                    detail = exc.read().decode("utf-8", errors="replace")[:300]
+                finally:
+                    exc.close()
+                if exc.code == 400 and use_json_mode and "response_format" in detail.lower():
+                    payload.pop("response_format", None)
+                    base_payload.pop("response_format", None)
+                    use_json_mode = False
+                    rem_after_400 = deadline - time.monotonic()
+                    try:
+                        resp = _post_json(
+                            url, api_key, payload, timeout=max(5.0, rem_after_400), use_env_proxy=use_env_proxy
+                        )
+                    except urllib.error.HTTPError as retry_exc:
+                        try:
+                            retry_detail = retry_exc.read().decode("utf-8", errors="replace")[:300]
+                        finally:
+                            retry_exc.close()
+                        err = LLMError(f"API HTTP {retry_exc.code}: {retry_detail}")
+                        if retry_exc.code not in RETRYABLE_HTTP_CODES:
+                            raise err from retry_exc
+                        raise err from retry_exc
+                    except (OSError, ValueError) as retry_exc:
+                        raise LLMError(f"API 请求失败：{retry_exc}") from retry_exc
+                else:
+                    err = LLMError(f"API HTTP {exc.code}: {detail}")
+                    if exc.code not in RETRYABLE_HTTP_CODES:
+                        raise err from exc
+                    last_err = err
+                    if attempt_idx < max_retries and (deadline - time.monotonic()) > 3.0:
+                        if retry_delay > 0:
+                            time.sleep(min(retry_delay, max(0.0, deadline - time.monotonic() - 1.0)))
+                        continue
+                    raise err from exc
+            except (OSError, ValueError) as exc:
+                raise LLMError(f"API 请求失败：{exc}") from exc
+
+            usage = normalize_usage(resp.get("usage"))
+            content = _extract_message_content(resp)
+            return extract_json_object(content), usage
+        except LLMError as exc:
+            last_err = exc
+            # 非 retryable 的 HTTP 错误（如 401/403/404）立即失败不重试
+            msg = str(exc)
+            if msg.startswith("API HTTP "):
+                code_str = msg[9:].split(":", 1)[0].strip()
+                if code_str.isdigit() and int(code_str) not in RETRYABLE_HTTP_CODES:
+                    raise
+            if attempt_idx < max_retries and (deadline - time.monotonic()) > 3.0:
+                if retry_delay > 0:
+                    time.sleep(min(retry_delay, max(0.0, deadline - time.monotonic() - 1.0)))
+                continue
+            raise
+
+    raise last_err or LLMError("API 请求失败")
 
 
 def _build_messages(policy_path: Path, context: dict) -> list[dict]:

@@ -77,8 +77,11 @@ def validate_title_text(title: str, extra_emojis: list[str] | tuple[str, ...] | 
         raise ValueError("标题包含控制字符")
     if re.search(r"[A-Za-z]:[\\/]|\\\\", normalized):
         raise ValueError("标题不能包含 Windows 绝对路径")
-    if any(token in normalized for token in ("\n", "\r", "`", "https://", "http://", "@", "/Users/", "/home/", "sk-")):
-        raise ValueError("标题不能包含换行、反引号、链接、路径或凭据")
+    if any(token in normalized for token in ("\n", "\r", "`", "https://", "http://", "@", "/Users/", "/home/")):
+        raise ValueError("标题不能包含换行、反引号、链接或绝对路径")
+    lowered = normalized.lower()
+    if any(secret in lowered for secret in ("sk-", "apikey-", "api_key=", "bearer ", "ghp_", "github_pat_", "xoxb-")):
+        raise ValueError("标题不能包含凭据或密钥前缀")
     return normalized
 
 

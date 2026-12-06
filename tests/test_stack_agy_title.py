@@ -100,6 +100,9 @@ class StackAgyTitleTests(unittest.TestCase):
             "💻 Windows｜C:\\work",
             "💻 链接｜https://example.com",
             "💻 密钥｜sk-123456",
+            "💻 密钥｜apikey-1234",
+            "💻 密钥｜Bearer abc",
+            "💻 密钥｜ghp_xxxx",
             "💻 边缘空格 ｜目标",
             too_long,
         ):
@@ -409,6 +412,56 @@ class StackAgyTitleTests(unittest.TestCase):
         hooks_data = json.loads((PLUGIN_ROOT / "hooks.json").read_text(encoding="utf-8"))
         cmd = hooks_data["stack-agy-title"]["Stop"][0]["command"]
         self.assertIn("./scripts/stack_agy_title.py hook", cmd)
+
+    def test_transient_non_json_and_502_auto_retry(self):
+        cfg = {
+            **stack_agy_title.DEFAULTS,
+            "base_url": "https://api.deepseek.com",
+            "api_key": "sk-test-retry",
+        }
+        msgs = [{"role": "user", "content": "test"}]
+
+        # 第 1 次返回非 JSON，第 2 次自动重试成功
+        responses = [
+            {"choices": [{"message": {"content": "这里不是合法JSON"}}]},
+            {"choices": [{"message": {"content": '{"action":"keep","title":"","reason":"ok"}'}}], "usage": {"total_tokens": 12}},
+        ]
+        with mock.patch.object(llm_client, "_post_json", side_effect=responses) as patched:
+            parsed, usage = llm_client.call_chat_completion(cfg, msgs, timeout=15.0, retry_delay=0.0)
+        self.assertEqual(patched.call_count, 2)
+        self.assertEqual(parsed["action"], "keep")
+        self.assertEqual(usage["total_tokens"], 12)
+
+        # 第 1 次 HTTP 502，第 2 次自动重试成功
+        err_502 = urllib.error.HTTPError("https://api.deepseek.com/chat/completions", 502, "Bad Gateway", {}, io.BytesIO(b"bad gateway"))
+        ok_resp = {"choices": [{"message": {"content": '{"action":"keep","title":"","reason":"recovered"}'}}]}
+        with mock.patch.object(llm_client, "_post_json", side_effect=[err_502, ok_resp]) as patched2:
+            parsed2, _ = llm_client.call_chat_completion(cfg, msgs, timeout=15.0, retry_delay=0.0)
+        self.assertEqual(patched2.call_count, 2)
+        self.assertEqual(parsed2["reason"], "recovered")
+
+    def test_auth_401_fails_fast_without_retry(self):
+        cfg = {
+            **stack_agy_title.DEFAULTS,
+            "base_url": "https://api.deepseek.com",
+            "api_key": "sk-bad-key",
+        }
+        msgs = [{"role": "user", "content": "test"}]
+        err_401 = urllib.error.HTTPError("https://api.deepseek.com/chat/completions", 401, "Unauthorized", {}, io.BytesIO(b"invalid key"))
+        with mock.patch.object(llm_client, "_post_json", side_effect=[err_401]) as patched:
+            with self.assertRaises(llm_client.LLMError) as ctx:
+                llm_client.call_chat_completion(cfg, msgs, timeout=15.0, retry_delay=0.0)
+        self.assertEqual(patched.call_count, 1)
+        self.assertIn("401", str(ctx.exception))
+
+    def test_dispatch_hook_skips_popen_without_api_key(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = stack_agy_title.load_config(root)
+            with mock.patch.dict(os.environ, {"STACK_AGY_TITLE_API_KEY": "", "DEEPSEEK_API_KEY": ""}, clear=False):
+                with mock.patch.object(stack_agy_title.subprocess, "Popen") as popen_mock:
+                    stack_agy_title.dispatch_hook(root, cfg)
+            popen_mock.assert_not_called()
 
 
 if __name__ == "__main__":
