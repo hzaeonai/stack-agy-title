@@ -1,13 +1,20 @@
 <!-- stack-readme:masthead -->
-# stack-agy-title
+<div align="center">
 
-把 Antigravity 桌面端会话标题整理成「emoji 对象｜目标」结构；支持对话内零成本手动/批量整理，也可接入自带的 DeepSeek 或 OpenAI 兼容 API 在后台自动更新。
+<h1>stack-agy-title</h1>
 
-[快速开始](#quick-start) · [技能说明与工作流](plugin/skills/stack-agy-title/SKILL.md)
+<p><strong>把 Antigravity 桌面端会话标题整理成「emoji 对象｜目标」结构；支持对话内零成本手动/批量整理，也可接入自带的 DeepSeek 或 OpenAI 兼容 API 在后台自动更新。</strong></p>
+
+<p><a href="#quick-start"><strong>快速开始</strong></a> &nbsp;·&nbsp; <a href="plugin/skills/stack-agy-title/SKILL.md"><strong>技能说明与工作流</strong></a></p>
 
 <!-- stack-readme:metadata -->
-[许可证 MIT](LICENSE)
+<p>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-MIT-eab308?style=flat-square" alt="许可证 · MIT"></a>
+  <img src="https://img.shields.io/badge/Python-3.9%2B-3776ab?style=flat-square" alt="Python 3.9+">
+  <img src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-0.1.0-16a34a?style=flat-square" alt="版本 · 0.1.0">
+</p>
 
+</div>
 <!-- stack-readme:masthead:end -->
 
 <!-- stack-readme:hero:start -->
