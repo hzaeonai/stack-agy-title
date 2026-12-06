@@ -5,6 +5,9 @@
 
 [快速开始](#quick-start) · [技能说明与工作流](plugin/skills/stack-agy-title/SKILL.md)
 
+<!-- stack-readme:metadata -->
+[许可证 MIT](LICENSE)
+
 <!-- stack-readme:masthead:end -->
 
 <!-- stack-readme:hero:start -->
@@ -58,10 +61,11 @@
 
 ### 让 Agent 安装（推荐）
 
-先在 Agent 中打开这个项目的文件夹，或附上项目 ZIP，再发送下面这段话。
+把下面这段话发给你的 Agent。
 
 ```text
 请帮我安装这个项目到 Antigravity：stack-agy-title。
+https://github.com/hzaeonai/stack-agy-title
 先核对安装说明和我当前的环境，保留已有配置。安装后验证是否可用，告诉我在哪里打开或怎么调用。
 ```
 
@@ -146,3 +150,9 @@ python3 -m unittest discover -s tests -v
 ## 使用指南
 
 [技能说明与工作流](plugin/skills/stack-agy-title/SKILL.md) · [命名提示词与分类细则](plugin/prompts/naming.md) · [插件清单](plugin/plugin.json) · [Stop Hook 配置](plugin/hooks.json) · [单元测试套件](tests/test_stack_agy_title.py)
+
+<a name="license"></a>
+
+## 许可证
+
+[MIT](LICENSE)

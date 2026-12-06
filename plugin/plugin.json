@@ -4,8 +4,9 @@
   "version": "0.1.0",
   "description": "个人定制版 Antigravity 会话标题自动整理插件：支持 DeepSeek/OpenAI 兼容 API 后台自动整理、对话内零成本手动改名与历史会话批量整理，保护手动标题。",
   "author": {
-    "name": "whizzy"
+    "name": "hzaeonai"
   },
+  "repository": "https://github.com/hzaeonai/stack-agy-title",
   "suggestedPrompts": [
     "帮我整理当前对话标题",
     "扫描并预览需要整理的历史对话标题",
