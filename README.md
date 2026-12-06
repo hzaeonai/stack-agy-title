@@ -1,54 +1,132 @@
-# Stack AGY Title
+<!-- stack-readme:masthead -->
+# stack-agy-title
 
-个人定制版 **Antigravity 桌面端** 会话标题自动整理插件与技能，支持：
+把 Antigravity 桌面端会话标题整理成「emoji 对象｜目标」结构；支持对话内零成本手动/批量整理，也可接入自带的 DeepSeek 或 OpenAI 兼容 API 在后台自动更新。
 
-- **后台自动整理（`Stop` Hook）**：每轮对话结束后非阻塞派生后台 worker，调用你配置的 **DeepSeek / OpenAI 兼容 API**（纯 Python 标准库，无需安装 `agy` CLI），按个人 11 类 `emoji 对象｜目标` 规范维护标题。
-- **对话内零成本手动改名（`set`）**：在对话中由主 Agent 直接复用上下文拟标题，调用 `ConversationService/UpdateConversation` 秒级热刷新侧边栏，不额外花 API 费。
-- **历史会话批量整理（`batch`）**：支持扫描未格式化且未归档的历史会话，先预览确认、再批量写回。
-- **安全与保护机制**：手动改名自动锁定防覆盖、纯确认回复（“好的/继续/ok”）免模型跳过、同项目防重名、`config.json` 以 `0600` 权限落盘且日志与命令输出全量脱敏。
+[快速开始](#quick-start) · [技能说明与工作流](plugin/skills/stack-agy-title/SKILL.md)
 
-## 目录结构
+<!-- stack-readme:masthead:end -->
 
-- `plugin/`：标准 Antigravity 插件目录（通过软链接挂到 `~/.gemini/config/plugins/stack-agy-title`）
-- `install.sh`：一键创建（或切换复制）全局插件挂载
-- `tests/`：纯标准库单元测试
+## 使用示例
 
-## 快速安装
+对比 Antigravity 默认标题与整理后的效果：
+
+| 整理前（默认或未格式化标题） | 整理后（`emoji 对象｜目标`） | 适用模式 |
+| --- | --- | --- |
+| `Fix login verification expiry` | `💻 登录模块｜验证码过期排查` | 后台自动 / `set` |
+| `Local proxy setup` | `⚙️ 本地代理｜端口与证书配置` | 后台自动 / `set` |
+| `Untitled / messy history threads` | `🗂️ 历史会话｜标题批量整理` | `batch --list-only` + `set` |
+
+11 类固定分类与 emoji（单行简体中文，保留英文产品/工具/模型名，上限 60 字符）：
+
+| emoji | 类别 | 适用场景 |
+| :---: | --- | --- |
+| 🏗️ | 架构 | 系统架构、模块边界、技术选型、接口契约与方案设计 |
+| 🧪 | 预研 | PoC 验证、技术可行性探索、实验测试与原型验证 |
+| 💻 | 开发 | 功能开发、缺陷排查修复、重构、插件 / Skill / 脚本实现 |
+| 📚 | 学习 | 原理学习、源码研读、概念理解与新工具上手 |
+| 📊 | 汇报 | 汇报材料、PPT、绩效整理、方案宣讲与复盘总结 |
+| 🔍 | 调研 | 模型/工具/竞品对比、资料检索分析与评估决策 |
+| 📝 | 文档 | README、操作手册、规范文档、接口说明与技术写作 |
+| ⚙️ | 环境配置 | 安装部署、代理、证书、账号权限、CLI/插件运行环境配置 |
+| 🗂️ | 知识整理 | 知识库沉淀、笔记归档、方法论提炼与历史会话整理 |
+| 🎨 | 设计原型 | UI/UX 页面设计、交互原型、视觉样式与架构图绘制 |
+| 💬 | 讨论 | 有明确对象但暂不属于以上 10 类的一般讨论与思路对齐 |
+
+- **未配置外部 API Key**：对话内仍可零成本使用手动改名（`set`）与历史扫描（`batch --list-only`），后台 `Stop` Hook 直接跳过不派生进程。
+- **已配置外部 API Key**：每轮对话结束触发后台 `Stop` Hook，自动判断是否需要更新并保留手动改名锁定。
+
+<a name="quick-start"></a>
+
+## 快速开始
+
+### 让 Agent 安装（推荐）
+
+先在 Agent 中打开这个项目的文件夹，或附上项目 ZIP，再发送下面这段话。
+
+```text
+请帮我安装这个项目到 Antigravity：stack-agy-title。
+先核对安装说明和我当前的环境，保留已有配置。安装后验证是否可用，告诉我在哪里打开或怎么调用。
+```
+
+### 手动安装与使用
+
+运行前置条件：**Python 3.9+** 与 **Antigravity 桌面端**；无需安装 `agy` CLI 或任何第三方 Python 包。
+
+1. 克隆或打开本仓库目录，执行安装脚本（将 `plugin/` 软链接到 `~/.gemini/config/plugins/stack-agy-title` 并运行自检）：
 
 ```bash
 ./install.sh
 ```
 
-## 常用命令（通过 Skill 或终端运行）
+看到 `hooks_file_exists: true` 且 `prompt_file_exists: true` 即表示挂载成功；同时可在 Antigravity 的 Plugins 面板中看到 `stack-agy-title`。
+
+2. 在 Antigravity 对话中发送第一条请求（**无需配置外部 API Key**）：
+
+```text
+帮我整理当前对话标题
+```
+
+当返回 `"status": "renamed"` 且 `"write_backend": "conversation_service"` 时，侧边栏会立即热刷新为规范标题。你也可以发送 `扫描并预览需要整理的历史对话标题` 批量整理旧会话。
+
+3. **可选：开启后台 `Stop` Hook 自动整理**（传入你的 DeepSeek 或 OpenAI 兼容接口信息，推荐用 stdin 传密钥以避免命令行历史留痕）：
 
 ```bash
 RUN="$HOME/.gemini/config/plugins/stack-agy-title/skills/stack-agy-title/scripts/run.py"
-
-# 1. 配置 DeepSeek（推荐用 stdin 传 key）
 printf '%s' '你的API_KEY' | python3 "$RUN" configure --base-url "https://api.deepseek.com" --model "deepseek-chat" --api-key-stdin
-
-# 2. 检查环境与测试 API 连通性
 python3 "$RUN" doctor --test-api
-
-# 3. 查看状态与模型用量
-python3 "$RUN" status
-python3 "$RUN" usage
-
-# 4. 扫描历史未整理会话（仅列表 / 预览 / 应用）
-python3 "$RUN" batch --list-only --limit 20
-python3 "$RUN" batch --limit 20
-python3 "$RUN" batch --limit 20 --apply
-
-# 5. 锁定 / 解锁 / 暂停 / 恢复
-python3 "$RUN" lock <会话UUID>
-python3 "$RUN" unlock <会话UUID>
-python3 "$RUN" pause
-python3 "$RUN" resume
 ```
 
-## 未配置外部 LLM API 时会发生什么？
+`doctor --test-api` 返回 `"ok": true` 后，新对话每轮结束都会在后台非阻塞触发更新；未注入本地服务变量的后台 Hook 会原子写入 `~/.gemini/antigravity/annotations/<id>.pbtxt`（桌面端重载或刷新会话后同步），对话内执行 `set` / `rename --apply` 则即时热刷新。
 
-- **Skill 与零成本能力完全可用**：对话内让 Antigravity 改名（`set`）或扫描整理历史会话（`batch --list-only` + 主 Agent 拟标题）都不依赖外部 API Key，照常热刷新侧边栏；`lock` / `unlock` / `status` / `doctor` 也均正常。
-- **后台自动命名不会触发（静默跳过）**：`Stop` Hook 检测到未配置 `api_key` 时会立刻返回，不派生后台子进程、不报错也不影响对话速度。
-- **显式外部模型命令会提示先配置**：运行 `rename`、不带 `--list-only` 的 `batch` 或 `doctor --test-api` 时，会明确提示先配置 `base_url` 与 `api_key`。
+**你会得到** · 在 Antigravity 插件列表启用 stack-agy-title 后，对话内改名可即时热刷新侧边栏；配置外部 API Key 后，每轮对话结束后台自动维护标题且不覆写手动标题。
 
+## 亮点
+
+- 11 类个人 emoji 规范：覆盖架构、预研、开发、学习、汇报、调研、文档、环境配置、知识整理、设计原型与讨论，自动规范化 emoji 变体并过滤路径与密钥前缀。
+- 未配置外部 API 也可使用：对话内主 Agent 拟标题并调用 set 热刷新侧边栏，或用 batch --list-only 扫描历史会话后逐条写回，Stop Hook 零开销静默跳过。
+- 自带 DeepSeek / OpenAI 兼容 API 后台自动整理：纯 Python 标准库直连 /chat/completions，不依赖 agy CLI，支持 response\_format 回退与瞬时错误自动重试。
+- 防误改与并发保护：手动改名后自动锁定会话，跳过纯确认回复与同轮重复触发，内置文件锁、并发槽位与同项目防重名检测。
+- 密钥隔离与用量账本：config.json 以 0600 权限保存在运行数据目录（独立于仓库），命令输出与日志全量脱敏，按天统计 token 用量。
+
+## 常用命令
+
+**1. 挂载插件并运行自检**
+
+```sh
+./install.sh
+```
+
+**2. 查看插件与当前会话自检状态**
+
+```sh
+python3 plugin/skills/stack-agy-title/scripts/run.py doctor
+```
+
+**3. 查看脱敏配置与最近 10 条事件**
+
+```sh
+python3 plugin/skills/stack-agy-title/scripts/run.py status
+```
+
+**4. 查看最近 30 天外部模型 token 用量**
+
+```sh
+python3 plugin/skills/stack-agy-title/scripts/run.py usage --days 30
+```
+
+**5. 扫描未格式化的历史会话（零外部 API 费）**
+
+```sh
+python3 plugin/skills/stack-agy-title/scripts/run.py batch --list-only --limit 20
+```
+
+**6. 运行全部单元测试**
+
+```sh
+python3 -m unittest discover -s tests -v
+```
+
+## 使用指南
+
+[技能说明与工作流](plugin/skills/stack-agy-title/SKILL.md) · [命名提示词与分类细则](plugin/prompts/naming.md) · [插件清单](plugin/plugin.json) · [Stop Hook 配置](plugin/hooks.json) · [单元测试套件](tests/test_stack_agy_title.py)
