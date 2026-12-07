@@ -70,11 +70,11 @@ description: >-
 ### 3. 可视化设置面板与多模型预设（MCP App + Profiles）
 - **在 Antigravity 客户端直接切换模型**：
   - 点击左侧边栏「**标题设置**」或右侧辅助面板 `+` 菜单打开设置面板，或让助手调用 MCP 工具 `open_title_settings`。
-  - 支持多模型预设一键切换、新增/编辑预设、一键连通性测试、全局后台自动命名开关以及最近记录与用量查看；面板中的 API Key 通过 `visibility: ["app"]` 工具直接读写本机 `0600` 文件，不经过对话模型。
+  - 支持多模型预设一键切换、新增/编辑预设（支持 `thinking_mode` 思考开关，推荐标题生成设为 `off` 以提速省 Token，兼容不支持该参数的网关自动回退）、一键连通性测试、全局后台自动命名开关以及最近记录与用量查看；面板中的 API Key 通过 `visibility: ["app"]` 工具直接读写本机 `0600` 文件，不经过对话模型。
 - **CLI 管理多模型预设**：
   ```bash
   python3 <RUN> profiles list
-  printf '%s' "$KEY" | python3 <RUN> profiles save official --name "DeepSeek 官方" --base-url "https://api.deepseek.com" --model "deepseek-chat" --api-key-stdin --activate
+  printf '%s' "$KEY" | python3 <RUN> profiles save official --name "DeepSeek 官方" --base-url "https://api.deepseek.com" --model "deepseek-chat" --thinking-mode off --api-key-stdin --activate
   python3 <RUN> profiles use official
   python3 <RUN> profiles delete official
   ```

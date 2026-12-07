@@ -149,6 +149,39 @@ def _extract_message_content(response_json: dict) -> str:
     raise LLMError("接口响应 message.content 为空")
 
 
+def _build_thinking_variants(config: dict) -> list[dict]:
+    mode = str(config.get("thinking_mode") or "default").strip().lower()
+    if not mode or mode == "default":
+        return [{}]
+    provider = str(config.get("provider") or "").strip().lower()
+    base_url = str(config.get("base_url") or "").strip().lower()
+    is_openai_style = provider in ("openai", "openrouter") or "openai.com" in base_url or "openrouter.ai" in base_url
+    if mode == "off":
+        if is_openai_style:
+            return [{"reasoning_effort": "none"}, {"thinking": {"type": "disabled"}}, {}]
+        return [{"thinking": {"type": "disabled"}}, {"reasoning_effort": "none"}, {"enable_thinking": False}, {}]
+    if mode in ("low", "medium", "high"):
+        if is_openai_style:
+            return [{"reasoning_effort": mode}, {}]
+        return [{"reasoning_effort": mode}, {"thinking": {"type": "enabled"}}, {"enable_thinking": True}, {}]
+    return [{}]
+
+
+def _is_thinking_param_error(detail: str) -> bool:
+    lower = detail.lower()
+    markers = (
+        "thinking",
+        "reasoning_effort",
+        "enable_thinking",
+        "unsupported",
+        "unknown",
+        "invalid",
+        "extra_forbidden",
+        "not allowed",
+    )
+    return any(m in lower for m in markers)
+
+
 def call_chat_completion(
     config: dict,
     messages: list[dict],
@@ -162,14 +195,20 @@ def call_chat_completion(
     if not api_key:
         raise LLMError("未配置 api_key（请先通过 configure 设置或提供 STACK_AGY_TITLE_API_KEY / DEEPSEEK_API_KEY）")
     url = build_chat_completions_url(config.get("base_url") or DEFAULT_BASE_URL)
+    thinking_mode = str(config.get("thinking_mode") or "default").strip().lower()
+    req_max_tokens = int(config.get("max_tokens", 256))
+    if thinking_mode in ("low", "medium", "high") and req_max_tokens < 1024:
+        req_max_tokens = 1024
     base_payload: dict = {
         "model": config.get("model") or DEFAULT_MODEL,
         "messages": messages,
         "temperature": float(config.get("temperature", 0.2)),
-        "max_tokens": int(config.get("max_tokens", 256)),
+        "max_tokens": req_max_tokens,
     }
     if use_json_mode:
         base_payload["response_format"] = {"type": "json_object"}
+    thinking_variants = _build_thinking_variants(config)
+    variant_idx = 0
     use_env_proxy = bool(config.get("use_env_proxy", True))
     deadline = time.monotonic() + max(5.0, timeout)
     last_err: LLMError | None = None
@@ -178,47 +217,33 @@ def call_chat_completion(
         rem = deadline - time.monotonic()
         if attempt_idx > 0 and rem <= 1.0:
             break
-        payload = dict(base_payload)
         try:
-            try:
-                resp = _post_json(url, api_key, payload, timeout=max(5.0, rem), use_env_proxy=use_env_proxy)
-            except urllib.error.HTTPError as exc:
+            while True:
+                rem_call = deadline - time.monotonic()
+                payload = {**base_payload, **thinking_variants[variant_idx]}
                 try:
-                    detail = exc.read().decode("utf-8", errors="replace")[:300]
-                finally:
-                    exc.close()
-                if exc.code == 400 and use_json_mode and "response_format" in detail.lower():
-                    payload.pop("response_format", None)
-                    base_payload.pop("response_format", None)
-                    use_json_mode = False
-                    rem_after_400 = deadline - time.monotonic()
+                    resp = _post_json(url, api_key, payload, timeout=max(5.0, rem_call), use_env_proxy=use_env_proxy)
+                    break
+                except urllib.error.HTTPError as exc:
                     try:
-                        resp = _post_json(
-                            url, api_key, payload, timeout=max(5.0, rem_after_400), use_env_proxy=use_env_proxy
-                        )
-                    except urllib.error.HTTPError as retry_exc:
-                        try:
-                            retry_detail = retry_exc.read().decode("utf-8", errors="replace")[:300]
-                        finally:
-                            retry_exc.close()
-                        err = LLMError(f"API HTTP {retry_exc.code}: {retry_detail}")
-                        if retry_exc.code not in RETRYABLE_HTTP_CODES:
-                            raise err from retry_exc
-                        raise err from retry_exc
-                    except (OSError, ValueError) as retry_exc:
-                        raise LLMError(f"API 请求失败：{retry_exc}") from retry_exc
-                else:
-                    err = LLMError(f"API HTTP {exc.code}: {detail}")
-                    if exc.code not in RETRYABLE_HTTP_CODES:
-                        raise err from exc
-                    last_err = err
-                    if attempt_idx < max_retries and (deadline - time.monotonic()) > 3.0:
-                        if retry_delay > 0:
-                            time.sleep(min(retry_delay, max(0.0, deadline - time.monotonic() - 1.0)))
+                        detail = exc.read().decode("utf-8", errors="replace")[:300]
+                    finally:
+                        exc.close()
+                    if exc.code == 400 and use_json_mode and "response_format" in detail.lower():
+                        base_payload.pop("response_format", None)
+                        use_json_mode = False
                         continue
-                    raise err from exc
-            except (OSError, ValueError) as exc:
-                raise LLMError(f"API 请求失败：{exc}") from exc
+                    if (
+                        exc.code == 400
+                        and variant_idx + 1 < len(thinking_variants)
+                        and thinking_variants[variant_idx]
+                        and _is_thinking_param_error(detail)
+                    ):
+                        variant_idx += 1
+                        continue
+                    raise LLMError(f"API HTTP {exc.code}: {detail}") from exc
+                except (OSError, ValueError) as exc:
+                    raise LLMError(f"API 请求失败：{exc}") from exc
 
             usage = normalize_usage(resp.get("usage"))
             content = _extract_message_content(resp)
@@ -344,12 +369,14 @@ def generate_title(
 def test_api_connection(config: dict, *, timeout: float = 15.0) -> dict:
     started = time.monotonic()
     url = build_chat_completions_url(config.get("base_url") or DEFAULT_BASE_URL)
+    thinking_mode = str(config.get("thinking_mode") or "default").strip().lower()
+    test_max_tokens = 512 if thinking_mode in ("low", "medium", "high") else 64
     messages = [
         {"role": "system", "content": "Reply with valid JSON only."},
         {"role": "user", "content": 'Return exactly {"ok": true}'},
     ]
     parsed, usage = call_chat_completion(
-        {**config, "max_tokens": 32, "temperature": 0.0},
+        {**config, "max_tokens": test_max_tokens, "temperature": 0.0},
         messages,
         timeout=timeout,
     )
@@ -357,6 +384,7 @@ def test_api_connection(config: dict, *, timeout: float = 15.0) -> dict:
         "ok": True,
         "url": url,
         "model": config.get("model") or DEFAULT_MODEL,
+        "thinking_mode": thinking_mode or "default",
         "latency_ms": int((time.monotonic() - started) * 1000),
         "response": parsed,
         "usage": usage,

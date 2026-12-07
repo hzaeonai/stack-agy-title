@@ -113,7 +113,7 @@ python3 "$RUN" doctor --test-api
 ## 亮点
 
 - 11 类个人 emoji 规范：覆盖架构、预研、开发、学习、汇报、调研、文档、环境配置、知识整理、设计原型与讨论，自动规范化 emoji 变体并过滤路径与密钥前缀。
-- 可视化设置面板与多模型预设：纯 Python 标准库 stdio MCP Server + 单文件 MCP App UI（零第三方运行时依赖，约 22 MB 内存占用），API Key 仅由 App-Only 工具保存于本机 0600 文件，不经过对话模型。
+- 可视化设置面板与多模型预设：纯 Python 标准库 stdio MCP Server + 单文件 MCP App UI（零第三方运行时依赖，约 22 MB 内存占用），支持 `thinking_mode` 思考开关提速与 HTTP 400 自动回退；API Key 仅由 App-Only 工具保存于本机 0600 文件，不经过对话模型。
 - 未配置外部 API 也可使用：对话内主 Agent 拟标题并调用 set 热刷新侧边栏，或用 batch --list-only 扫描历史会话后逐条写回，Stop Hook 零开销静默跳过。
 - 自带 DeepSeek / OpenAI 兼容 API 后台自动整理：纯 Python 标准库直连 /chat/completions，不依赖 agy CLI，支持 response\_format 回退与瞬时错误自动重试。
 - 防误改与并发保护：手动改名后自动锁定会话，跳过纯确认回复与同轮重复触发，内置文件锁、并发槽位与同项目防重名检测。

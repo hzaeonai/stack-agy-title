@@ -761,6 +761,7 @@ def main() -> int:
     p.add_argument("--clear-api-key", action="store_true")
     p.add_argument("--model")
     p.add_argument("--provider")
+    p.add_argument("--thinking-mode", choices=("default", "off", "low", "medium", "high"))
     p.add_argument("--temperature", type=float)
     p.add_argument("--max-tokens", type=int)
     p.add_argument("--timeout", type=int)
@@ -780,6 +781,7 @@ def main() -> int:
     ps.add_argument("--clear-api-key", action="store_true")
     ps.add_argument("--model")
     ps.add_argument("--provider")
+    ps.add_argument("--thinking-mode", choices=("default", "off", "low", "medium", "high"))
     ps.add_argument("--temperature", type=float)
     ps.add_argument("--max-tokens", type=int)
     ps.add_argument("--timeout", type=int)
@@ -872,6 +874,8 @@ def main() -> int:
                 updates["model"] = args.model.strip()
             if args.provider:
                 updates["provider"] = args.provider.strip()
+            if args.thinking_mode:
+                updates["thinking_mode"] = args.thinking_mode
             if args.temperature is not None:
                 updates["temperature"] = args.temperature
             if args.max_tokens is not None:
@@ -912,6 +916,8 @@ def main() -> int:
                     payload["model"] = args.model.strip()
                 if args.provider:
                     payload["provider"] = args.provider.strip()
+                if args.thinking_mode:
+                    payload["thinking_mode"] = args.thinking_mode
                 if args.temperature is not None:
                     payload["temperature"] = args.temperature
                 if args.max_tokens is not None:

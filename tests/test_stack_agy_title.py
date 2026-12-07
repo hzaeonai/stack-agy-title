@@ -606,6 +606,7 @@ class StackAgyTitleTests(unittest.TestCase):
                             "provider": "custom",
                             "base_url": "https://gateway.example.com/v1/",
                             "model": "qwen-max",
+                            "thinking_mode": "off",
                             "api_key": "sk-mcp-ultra-secret-8888",
                             "activate": True,
                         },
@@ -662,6 +663,7 @@ class StackAgyTitleTests(unittest.TestCase):
 
             saved_id = by_id[7]["structuredContent"]["saved_profile_id"]
             self.assertEqual(by_id[7]["structuredContent"]["config"]["model"], "qwen-max")
+            self.assertEqual(by_id[7]["structuredContent"]["config"]["thinking_mode"], "off")
             self.assertFalse(by_id[8]["structuredContent"]["config"]["enabled"])
             self.assertEqual(by_id[9]["structuredContent"]["config"]["recent_turns"], 6)
             self.assertFalse(by_id[9]["structuredContent"]["config"]["allow_pbtxt_fallback"])
@@ -710,6 +712,7 @@ class StackAgyTitleTests(unittest.TestCase):
                             "fallbackProfileId": "work",
                             "base_url": "https://work.example.com/v1",
                             "model": "deepseek-v4-flash",
+                            "thinking_mode": "off",
                             "api_key": "",
                         },
                     },
@@ -718,7 +721,93 @@ class StackAgyTitleTests(unittest.TestCase):
             sc = resp["result"]["structuredContent"]
             self.assertTrue(sc["ok"])
             self.assertEqual(sc["model"], "deepseek-v4-flash")
+            self.assertEqual(sc["thinking_mode"], "off")
+            self.assertEqual(sc["thinking_tokens"], 0)
             self.assertNotIn("sk-fallback-secret-5555", json.dumps(resp))
+
+    def test_thinking_mode_config_and_400_fallback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg_off, pid = config_store.save_profile(
+                root,
+                {
+                    "id": "fast-off",
+                    "name": "关闭思考极速",
+                    "provider": "deepseek",
+                    "base_url": "https://api.deepseek.com",
+                    "model": "deepseek-chat",
+                    "thinking_mode": "off",
+                    "api_key": "sk-think-test-1234",
+                },
+                activate=True,
+            )
+            self.assertEqual(pid, "fast-off")
+            self.assertEqual(cfg_off["thinking_mode"], "off")
+
+            with self.assertRaises(ValueError):
+                config_store.save_profile(
+                    root,
+                    {"id": "bad", "base_url": "https://api.deepseek.com", "model": "deepseek-chat", "thinking_mode": "ultra"},
+                )
+
+            # 模拟前 3 个 thinking 变体依次被网关以 400 拒绝，第 4 次标准请求成功
+            seen_payloads = []
+
+            def fake_post(url, api_key, payload, *, timeout, use_env_proxy):
+                seen_payloads.append(json.loads(json.dumps(payload)))
+                if len(seen_payloads) <= 3:
+                    raise urllib.error.HTTPError(
+                        url, 400, "Bad Request", {},
+                        io.BytesIO(b'{"error":{"message":"unknown parameter thinking / reasoning_effort / enable_thinking"}}'),
+                    )
+                return {
+                    "choices": [{"message": {"content": '{"action":"keep","title":"","reason":"ok"}'}}],
+                    "usage": {"total_tokens": 20},
+                }
+
+            with mock.patch.object(llm_client, "_post_json", side_effect=fake_post):
+                parsed, _ = llm_client.call_chat_completion(
+                    cfg_off, [{"role": "user", "content": "hi"}], timeout=15.0, retry_delay=0.0
+                )
+            self.assertEqual(parsed["action"], "keep")
+            self.assertEqual(len(seen_payloads), 4)
+            self.assertEqual(seen_payloads[0].get("thinking"), {"type": "disabled"})
+            self.assertEqual(seen_payloads[1].get("reasoning_effort"), "none")
+            self.assertIs(seen_payloads[2].get("enable_thinking"), False)
+            self.assertNotIn("thinking", seen_payloads[3])
+            self.assertNotIn("reasoning_effort", seen_payloads[3])
+            self.assertNotIn("enable_thinking", seen_payloads[3])
+
+            # 验证 low/medium/high 且 max_tokens=256 时自动提升 max_tokens >= 1024
+            cfg_low, _ = config_store.save_profile(
+                root,
+                {
+                    "id": "think-low",
+                    "name": "低思考",
+                    "provider": "openai",
+                    "base_url": "https://api.openai.com/v1",
+                    "model": "gpt-5-mini",
+                    "thinking_mode": "low",
+                    "max_tokens": 256,
+                    "api_key": "sk-think-test-1234",
+                },
+                activate=True,
+            )
+            low_payloads = []
+
+            def fake_low_post(url, api_key, payload, *, timeout, use_env_proxy):
+                low_payloads.append(json.loads(json.dumps(payload)))
+                return {
+                    "choices": [{"message": {"content": '{"action":"keep","title":"","reason":"ok"}'}}],
+                    "usage": {"total_tokens": 45, "completion_tokens_details": {"reasoning_tokens": 18}},
+                }
+
+            with mock.patch.object(llm_client, "_post_json", side_effect=fake_low_post):
+                res = llm_client.test_api_connection(cfg_low)
+            self.assertTrue(res["ok"])
+            self.assertEqual(low_payloads[0]["reasoning_effort"], "low")
+            self.assertGreaterEqual(low_payloads[0]["max_tokens"], 1024)
+            self.assertEqual(res["usage"]["thinking_tokens"], 18)
 
 
 if __name__ == "__main__":

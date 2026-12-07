@@ -140,6 +140,7 @@ def get_tools_list() -> list[dict]:
                     "provider": {"type": "string"},
                     "base_url": {"type": "string"},
                     "model": {"type": "string"},
+                    "thinking_mode": {"type": "string"},
                     "api_key": {"type": "string"},
                     "clear_api_key": {"type": "boolean"},
                     "temperature": {"type": "number"},
@@ -176,6 +177,7 @@ def get_tools_list() -> list[dict]:
                     "provider": {"type": "string"},
                     "base_url": {"type": "string"},
                     "model": {"type": "string"},
+                    "thinking_mode": {"type": "string"},
                     "api_key": {"type": "string"},
                     "clear_api_key": {"type": "boolean"},
                     "use_env_proxy": {"type": "boolean"},
@@ -326,12 +328,15 @@ def handle_tool_call(name: str, args: dict[str, Any] | None, root: Path, config_
         timeout_val = max(5.0, min(60.0, timeout_val))
         try:
             res = test_api_connection(test_cfg, timeout=timeout_val)
+            usage = res.get("usage") or {}
             result_payload = {
                 "ok": True,
                 "url": res["url"],
                 "model": res["model"],
+                "thinking_mode": res.get("thinking_mode") or test_cfg.get("thinking_mode", "default"),
+                "thinking_tokens": int(usage.get("thinking_tokens", 0) or 0),
                 "latency_ms": res["latency_ms"],
-                "usage": res.get("usage") or {},
+                "usage": usage,
             }
             return {
                 "content": [{"type": "text", "text": f"连通性测试成功：{res['model']}（{res['latency_ms']} ms）"}],
@@ -345,6 +350,7 @@ def handle_tool_call(name: str, args: dict[str, Any] | None, root: Path, config_
                     "ok": False,
                     "url": str(test_cfg.get("base_url") or ""),
                     "model": str(test_cfg.get("model") or ""),
+                    "thinking_mode": str(test_cfg.get("thinking_mode") or "default"),
                     "error": err_msg,
                 },
             }

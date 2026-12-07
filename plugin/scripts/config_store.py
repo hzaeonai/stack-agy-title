@@ -10,11 +10,14 @@ import tempfile
 
 from llm_client import DEFAULT_BASE_URL, DEFAULT_MODEL, DEFAULT_PROVIDER, resolve_api_key
 
+THINKING_MODES = ("default", "off", "low", "medium", "high")
+
 PROFILE_FIELDS = (
     "provider",
     "base_url",
     "api_key",
     "model",
+    "thinking_mode",
     "temperature",
     "max_tokens",
     "model_timeout_seconds",
@@ -27,6 +30,7 @@ DEFAULTS = {
     "base_url": DEFAULT_BASE_URL,
     "api_key": "",
     "model": DEFAULT_MODEL,
+    "thinking_mode": "default",
     "temperature": 0.2,
     "max_tokens": 256,
     "use_env_proxy": True,
@@ -147,18 +151,23 @@ def normalize_profile_id(raw_id: str | None, fallback_name: str = "", existing_i
 
 def _validate_profile_fields(profile: dict, *, label: str = "预设") -> dict:
     merged = {field: DEFAULTS[field] for field in PROFILE_FIELDS}
-    merged.update({k: v for k, v in profile.items() if k in PROFILE_FIELDS})
+    merged.update({k: v for k, v in profile.items() if k in PROFILE_FIELDS and v is not None})
 
     if not isinstance(merged["use_env_proxy"], bool):
         raise ValueError(f"{label}的 use_env_proxy 必须是布尔值")
-    if type(merged["max_tokens"]) is not int or not 64 <= merged["max_tokens"] <= 1024:
-        raise ValueError(f"{label}的 max_tokens 必须在 64～1024 之间")
+    if type(merged["max_tokens"]) is not int or not 64 <= merged["max_tokens"] <= 4096:
+        raise ValueError(f"{label}的 max_tokens 必须在 64～4096 之间")
     if type(merged["model_timeout_seconds"]) is not int or not 10 <= merged["model_timeout_seconds"] <= 180:
         raise ValueError(f"{label}的 model_timeout_seconds 必须在 10～180 之间")
     temp = merged["temperature"]
     if not isinstance(temp, (int, float)) or isinstance(temp, bool) or not 0.0 <= float(temp) <= 1.5:
         raise ValueError(f"{label}的 temperature 必须在 0.0～1.5 之间")
     merged["temperature"] = float(temp)
+
+    thinking_mode = merged.get("thinking_mode", "default")
+    if not isinstance(thinking_mode, str) or thinking_mode.strip() not in THINKING_MODES:
+        raise ValueError(f"{label}的 thinking_mode 必须是 {', '.join(THINKING_MODES)} 之一")
+    merged["thinking_mode"] = thinking_mode.strip()
 
     if not isinstance(merged["provider"], str) or not merged["provider"].strip():
         merged["provider"] = DEFAULT_PROVIDER
@@ -188,7 +197,7 @@ def _validate_global_fields(config: dict) -> None:
         ("max_context_chars", 3000, 20000),
         ("model_timeout_seconds", 10, 180),
         ("max_parallel_workers", 1, 8),
-        ("max_tokens", 64, 1024),
+        ("max_tokens", 64, 4096),
     ):
         if type(config[key]) is not int or not lower <= config[key] <= upper:
             raise ValueError(f"{key} 必须在 {lower}～{upper} 之间")
@@ -196,6 +205,10 @@ def _validate_global_fields(config: dict) -> None:
     if not isinstance(temp, (int, float)) or isinstance(temp, bool) or not 0.0 <= float(temp) <= 1.5:
         raise ValueError("temperature 必须在 0.0～1.5 之间")
     config["temperature"] = float(temp)
+    thinking_mode = config.get("thinking_mode", "default")
+    if not isinstance(thinking_mode, str) or thinking_mode.strip() not in THINKING_MODES:
+        raise ValueError(f"thinking_mode 必须是 {', '.join(THINKING_MODES)} 之一")
+    config["thinking_mode"] = thinking_mode.strip()
     if not isinstance(config["model"], str) or not config["model"].strip():
         raise ValueError("model 不能为空")
     if not isinstance(config["base_url"], str) or not config["base_url"].strip():
@@ -339,7 +352,7 @@ def save_profile(root: Path, data: dict, *, activate: bool = False) -> tuple[dic
     merged["id"] = pid
     merged["name"] = (raw_name or (existing.get("name") if existing else "") or pid)[:60]
 
-    for field in ("provider", "base_url", "model", "temperature", "max_tokens", "model_timeout_seconds", "use_env_proxy"):
+    for field in ("provider", "base_url", "model", "thinking_mode", "temperature", "max_tokens", "model_timeout_seconds", "use_env_proxy"):
         if field in data and data[field] is not None:
             merged[field] = data[field]
 
@@ -411,7 +424,7 @@ def update_legacy_configure(root: Path, updates: dict) -> dict:
     profiles: dict[str, dict] = state["profiles"]
     active_prof = dict(profiles[active_id])
 
-    for field in ("provider", "base_url", "model", "temperature", "max_tokens", "model_timeout_seconds", "use_env_proxy"):
+    for field in ("provider", "base_url", "model", "thinking_mode", "temperature", "max_tokens", "model_timeout_seconds", "use_env_proxy"):
         if field in updates and updates[field] is not None:
             active_prof[field] = updates[field]
 
@@ -452,7 +465,7 @@ def build_test_config(root: Path, draft: dict | None = None) -> dict:
     fallback_pid = normalize_profile_id(str(fallback_id)) if fallback_id else current["active_profile"]
     base_prof = dict(profiles.get(fallback_pid) or profiles[current["active_profile"]])
 
-    for field in ("provider", "base_url", "model", "use_env_proxy", "temperature", "max_tokens", "model_timeout_seconds"):
+    for field in ("provider", "base_url", "model", "thinking_mode", "use_env_proxy", "temperature", "max_tokens", "model_timeout_seconds"):
         if field in data and data[field] is not None:
             base_prof[field] = data[field]
 
