@@ -2,6 +2,7 @@ import {
   App,
   applyDocumentTheme,
   applyHostStyleVariables,
+  type McpUiHostContext,
 } from '@modelcontextprotocol/ext-apps';
 
 type TabKey = 'models' | 'activity' | 'advanced';
@@ -1117,19 +1118,28 @@ app.ontoolresult = (result) => {
   }
 };
 
-app.onhostcontextchanged = (ctx) => {
-  if (ctx?.theme) applyDocumentTheme(ctx.theme);
+const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+const applySystemTheme = () => applyDocumentTheme(systemTheme.matches ? 'dark' : 'light');
+
+function applyHostContext(ctx?: McpUiHostContext): void {
+  if (ctx?.theme) {
+    // Keep the system fallback active only until the host provides a theme.
+    systemTheme.removeEventListener('change', applySystemTheme);
+    applyDocumentTheme(ctx.theme);
+  }
   if (ctx?.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
-};
+}
+
+app.onhostcontextchanged = applyHostContext;
+systemTheme.addEventListener('change', applySystemTheme);
+applySystemTheme();
 
 async function init(): Promise<void> {
   render();
   try {
     await app.connect();
     connected = true;
-    const ctx = app.getHostContext();
-    if (ctx?.theme) applyDocumentTheme(ctx.theme);
-    if (ctx?.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
+    applyHostContext(app.getHostContext());
     if (!stateData) {
       await refreshState();
       render();
