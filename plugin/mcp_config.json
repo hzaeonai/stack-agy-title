@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "title": {
+      "command": "bash",
+      "args": [
+        "${PLUGIN_ROOT}/bin/run-python.sh",
+        "${PLUGIN_ROOT}/scripts/mcp_server.py",
+        "--data-dir=${PLUGIN_DATA}"
+      ]
+    }
+  }
+}

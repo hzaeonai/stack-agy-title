@@ -15,6 +15,8 @@ elif [ -e "${TARGET_LINK}" ]; then
   exit 1
 fi
 
+chmod +x "${PLUGIN_SRC}/bin/run-python.sh"
 ln -s "${PLUGIN_SRC}" "${TARGET_LINK}"
 echo "已挂载插件软链接：${TARGET_LINK} -> ${PLUGIN_SRC}"
 python3 "${TARGET_LINK}/skills/stack-agy-title/scripts/run.py" doctor
+echo "提示：如为首次启用 MCP 设置面板，请重启 Antigravity（或在 Plugins 页面重载插件）以在侧边栏与辅助栏「+」菜单看到「标题设置」。"

@@ -19,7 +19,9 @@ SCRIPTS = PLUGIN_ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 import agy_backend
+import config_store
 import llm_client
+import mcp_server
 import rules
 import stack_agy_title
 import usage_ledger
@@ -462,6 +464,261 @@ class StackAgyTitleTests(unittest.TestCase):
                 with mock.patch.object(stack_agy_title.subprocess, "Popen") as popen_mock:
                     stack_agy_title.dispatch_hook(root, cfg)
             popen_mock.assert_not_called()
+
+    def test_profiles_migration_crud_and_sync(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg_path = root / "config.json"
+            # 模拟旧版无 profiles 的配置文件
+            config_store.atomic_json(
+                cfg_path,
+                {
+                    "enabled": True,
+                    "provider": "deepseek",
+                    "base_url": "https://legacy.example.com/v1",
+                    "api_key": "sk-legacy-secret-1111",
+                    "model": "legacy-model",
+                },
+                mode=0o600,
+            )
+            loaded = config_store.load_config(root)
+            self.assertEqual(loaded["active_profile"], "default")
+            self.assertIn("default", loaded["profiles"])
+            self.assertEqual(loaded["model"], "legacy-model")
+            # load_config 不主动重写旧文件
+            self.assertNotIn("profiles", json.loads(cfg_path.read_text(encoding="utf-8")))
+
+            # 新增第二套预设并激活，旧 default 应被完整保留且顶层同步更新
+            cfg2, saved_id = config_store.save_profile(
+                root,
+                {
+                    "id": "openai-mini",
+                    "name": "OpenAI Mini",
+                    "provider": "openai",
+                    "base_url": "https://api.openai.com/v1/",
+                    "model": "gpt-4o-mini",
+                    "api_key": "sk-openai-secret-2222",
+                },
+                activate=True,
+            )
+            self.assertEqual(saved_id, "openai-mini")
+            self.assertEqual(cfg2["active_profile"], "openai-mini")
+            self.assertEqual(cfg2["model"], "gpt-4o-mini")
+            self.assertEqual(cfg2["base_url"], "https://api.openai.com/v1")
+            self.assertIn("default", cfg2["profiles"])
+            self.assertEqual(cfg2["profiles"]["default"]["api_key"], "sk-legacy-secret-1111")
+            self.assertEqual(stat.S_IMODE(cfg_path.stat().st_mode), 0o600)
+
+            # 编辑已存在预设不传 api_key 时保留原密钥
+            cfg3, _ = config_store.save_profile(
+                root,
+                {"id": "openai-mini", "name": "GPT-4o Mini", "model": "gpt-4o-mini"},
+                activate=False,
+            )
+            self.assertEqual(cfg3["profiles"]["openai-mini"]["name"], "GPT-4o Mini")
+            self.assertEqual(cfg3["profiles"]["openai-mini"]["api_key"], "sk-openai-secret-2222")
+
+            # 切回 default 预设应同步顶层字段
+            cfg4 = config_store.switch_profile(root, "default")
+            self.assertEqual(cfg4["active_profile"], "default")
+            self.assertEqual(cfg4["model"], "legacy-model")
+            self.assertEqual(cfg4["api_key"], "sk-legacy-secret-1111")
+
+            # 脱敏输出绝不含明文密钥
+            redacted_dump = json.dumps(config_store.redact_config(cfg4), ensure_ascii=False)
+            self.assertNotIn("sk-legacy-secret-1111", redacted_dump)
+            self.assertNotIn("sk-openai-secret-2222", redacted_dump)
+
+            # 删除当前激活预设自动回退到剩余预设
+            cfg5 = config_store.delete_profile(root, "default")
+            self.assertEqual(cfg5["active_profile"], "openai-mini")
+            self.assertEqual(cfg5["model"], "gpt-4o-mini")
+
+            # 禁止删除最后一个预设
+            with self.assertRaises(ValueError):
+                config_store.delete_profile(root, "openai-mini")
+
+    def test_cli_profiles_commands(self):
+        run_py = PLUGIN_ROOT / "skills" / "stack-agy-title" / "scripts" / "run.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            env = {**os.environ, "STACK_AGY_TITLE_DATA": str(root)}
+
+            save_proc = subprocess.run(
+                [
+                    sys.executable, str(run_py), "profiles", "save", "backup",
+                    "--name", "备用 DeepSeek",
+                    "--base-url", "https://api.deepseek.com/",
+                    "--model", "deepseek-chat",
+                    "--provider", "deepseek",
+                    "--api-key-stdin",
+                    "--activate",
+                ],
+                input="sk-cli-profile-secret-9999\n",
+                capture_output=True, text=True, encoding="utf-8", env=env, check=True,
+            )
+            self.assertNotIn("sk-cli-profile-secret-9999", save_proc.stdout)
+            saved_out = json.loads(save_proc.stdout)
+            self.assertEqual(saved_out["saved_profile_id"], "backup")
+            self.assertEqual(saved_out["active_profile"], "backup")
+
+            list_proc = subprocess.run(
+                [sys.executable, str(run_py), "profiles", "list"],
+                capture_output=True, text=True, encoding="utf-8", env=env, check=True,
+            )
+            self.assertNotIn("sk-cli-profile-secret-9999", list_proc.stdout)
+            list_out = json.loads(list_proc.stdout)
+            self.assertEqual(list_out["active_profile"], "backup")
+            self.assertEqual(len(list_out["profiles"]), 2)
+
+            use_proc = subprocess.run(
+                [sys.executable, str(run_py), "profiles", "use", "default"],
+                capture_output=True, text=True, encoding="utf-8", env=env, check=True,
+            )
+            use_out = json.loads(use_proc.stdout)
+            self.assertEqual(use_out["active_profile"], "default")
+
+            del_proc = subprocess.run(
+                [sys.executable, str(run_py), "profiles", "delete", "backup"],
+                capture_output=True, text=True, encoding="utf-8", env=env, check=True,
+            )
+            del_out = json.loads(del_proc.stdout)
+            self.assertEqual(del_out["deleted_profile_id"], "backup")
+            self.assertEqual(len(del_out["profiles"]), 1)
+
+    def test_mcp_server_stdio_protocol_and_app_tools(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            requests = [
+                {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}},
+                {"jsonrpc": "2.0", "method": "notifications/initialized"},
+                {"jsonrpc": "2.0", "id": 2, "method": "ping"},
+                {"jsonrpc": "2.0", "id": 3, "method": "resources/list"},
+                {"jsonrpc": "2.0", "id": 4, "method": "resources/read", "params": {"uri": mcp_server.APP_RESOURCE_URI}},
+                {"jsonrpc": "2.0", "id": 5, "method": "tools/list"},
+                {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "open_title_settings", "arguments": {}}},
+                {
+                    "jsonrpc": "2.0", "id": 7, "method": "tools/call",
+                    "params": {
+                        "name": "app_save_profile",
+                        "arguments": {
+                            "name": "自定义网关",
+                            "provider": "custom",
+                            "base_url": "https://gateway.example.com/v1/",
+                            "model": "qwen-max",
+                            "api_key": "sk-mcp-ultra-secret-8888",
+                            "activate": True,
+                        },
+                    },
+                },
+                {
+                    "jsonrpc": "2.0", "id": 8, "method": "tools/call",
+                    "params": {"name": "app_set_enabled", "arguments": {"enabled": False}},
+                },
+                {
+                    "jsonrpc": "2.0", "id": 9, "method": "tools/call",
+                    "params": {
+                        "name": "app_save_advanced",
+                        "arguments": {"recent_turns": 6, "max_context_chars": 12000, "max_parallel_workers": 3, "allow_pbtxt_fallback": False},
+                    },
+                },
+                {
+                    "jsonrpc": "2.0", "id": 10, "method": "tools/call",
+                    "params": {"name": "app_switch_profile", "arguments": {"profileId": "default"}},
+                },
+                {
+                    "jsonrpc": "2.0", "id": 11, "method": "tools/call",
+                    "params": {"name": "app_get_state", "arguments": {}},
+                },
+            ]
+            stdin_payload = "\n".join(json.dumps(req, ensure_ascii=False) for req in requests) + "\n"
+            proc = subprocess.run(
+                [sys.executable, str(SCRIPTS / "mcp_server.py"), f"--data-dir={root}"],
+                input=stdin_payload,
+                capture_output=True, text=True, encoding="utf-8", check=True,
+            )
+            self.assertNotIn("sk-mcp-ultra-secret-8888", proc.stdout)
+            lines = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+            by_id = {item["id"]: item["result"] for item in lines}
+            self.assertEqual(len(lines), 11)  # notification 无返回
+
+            self.assertEqual(by_id[1]["serverInfo"]["name"], "stack-agy-title")
+            self.assertEqual(by_id[2], {})
+            self.assertEqual(by_id[3]["resources"][0]["uri"], mcp_server.APP_RESOURCE_URI)
+            html_content = by_id[4]["contents"][0]
+            self.assertEqual(html_content["mimeType"], "text/html;profile=mcp-app")
+            self.assertTrue(len(html_content["text"]) > 500)
+
+            tools = {t["name"]: t for t in by_id[5]["tools"]}
+            open_meta = tools["open_title_settings"]["_meta"]
+            self.assertEqual(open_meta["ui"]["resourceUri"], mcp_server.APP_RESOURCE_URI)
+            ep_types = {ep["type"] for ep in open_meta["com.google.antigravity/ui"]["entrypoints"]}
+            self.assertEqual(ep_types, {"aux_pane", "global"})
+            for app_tool in (
+                "app_get_state", "app_switch_profile", "app_save_profile",
+                "app_delete_profile", "app_test_connection", "app_set_enabled", "app_save_advanced",
+            ):
+                self.assertEqual(tools[app_tool]["_meta"]["ui"]["visibility"], ["app"])
+
+            saved_id = by_id[7]["structuredContent"]["saved_profile_id"]
+            self.assertEqual(by_id[7]["structuredContent"]["config"]["model"], "qwen-max")
+            self.assertFalse(by_id[8]["structuredContent"]["config"]["enabled"])
+            self.assertEqual(by_id[9]["structuredContent"]["config"]["recent_turns"], 6)
+            self.assertFalse(by_id[9]["structuredContent"]["config"]["allow_pbtxt_fallback"])
+            self.assertEqual(by_id[10]["structuredContent"]["config"]["active_profile"], "default")
+            self.assertEqual(len(by_id[11]["structuredContent"]["config"]["profiles"]), 2)
+
+            # 再测一次删除刚刚创建的预设
+            del_dispatch = mcp_server.create_dispatcher(root)
+            del_resp = del_dispatch({
+                "jsonrpc": "2.0", "id": 12, "method": "tools/call",
+                "params": {"name": "app_delete_profile", "arguments": {"profileId": saved_id}},
+            })
+            self.assertEqual(len(del_resp["result"]["structuredContent"]["config"]["profiles"]), 1)
+
+    def test_mcp_app_test_connection_uses_fallback_key(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config_store.save_profile(
+                root,
+                {
+                    "id": "work",
+                    "name": "Work Gateway",
+                    "provider": "custom",
+                    "base_url": "https://work.example.com/v1",
+                    "model": "deepseek-v4",
+                    "api_key": "sk-fallback-secret-5555",
+                },
+                activate=True,
+            )
+            seen_keys = []
+
+            def fake_post(url, api_key, payload, *, timeout, use_env_proxy):
+                seen_keys.append(api_key)
+                return {
+                    "choices": [{"message": {"content": '{"ok": true}'}}],
+                    "usage": {"total_tokens": 9},
+                }
+
+            dispatch = mcp_server.create_dispatcher(root)
+            with mock.patch.object(llm_client, "_post_json", side_effect=fake_post):
+                resp = dispatch({
+                    "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                    "params": {
+                        "name": "app_test_connection",
+                        "arguments": {
+                            "fallbackProfileId": "work",
+                            "base_url": "https://work.example.com/v1",
+                            "model": "deepseek-v4-flash",
+                            "api_key": "",
+                        },
+                    },
+                })
+            self.assertEqual(seen_keys, ["sk-fallback-secret-5555"])
+            sc = resp["result"]["structuredContent"]
+            self.assertTrue(sc["ok"])
+            self.assertEqual(sc["model"], "deepseek-v4-flash")
+            self.assertNotIn("sk-fallback-secret-5555", json.dumps(resp))
 
 
 if __name__ == "__main__":

@@ -11,7 +11,6 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-import tempfile
 import time
 import uuid
 
@@ -20,6 +19,20 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from agy_backend import AntigravityBackend, BackendError, app_data_dir
+from config_store import (
+    DEFAULTS,
+    PROVIDER_TEMPLATES,
+    atomic_json,
+    delete_profile,
+    load_config,
+    mask_secret,
+    read_json,
+    redact_config,
+    save_profile,
+    set_enabled,
+    switch_profile,
+)
+from config_store import update_legacy_configure
 import file_lock
 from llm_client import (
     DEFAULT_BASE_URL,
@@ -39,22 +52,6 @@ from rules import (
 from usage_ledger import usage_report
 
 PLUGIN_ROOT = SCRIPT_DIR.parent
-DEFAULTS = {
-    "enabled": True,
-    "provider": DEFAULT_PROVIDER,
-    "base_url": DEFAULT_BASE_URL,
-    "api_key": "",
-    "model": DEFAULT_MODEL,
-    "temperature": 0.2,
-    "max_tokens": 256,
-    "use_env_proxy": True,
-    "recent_turns": 5,
-    "max_context_chars": 14000,
-    "model_timeout_seconds": 30,
-    "max_parallel_workers": 2,
-    "allow_pbtxt_fallback": True,
-    "extra_emojis": [],
-}
 POLICY_VERSION = 1
 
 
@@ -63,82 +60,6 @@ def data_dir() -> Path:
     if override:
         return Path(override).expanduser()
     return app_data_dir() / "plugin_data" / "stack-agy-title"
-
-
-def read_json(path: Path, default=None) -> dict:
-    if not path.exists():
-        return {} if default is None else default
-    value = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(value, dict):
-        raise ValueError("JSON 文件必须是对象")
-    return value
-
-
-def atomic_json(path: Path, value: dict, *, mode: int | None = None) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, filename = tempfile.mkstemp(prefix=".write-", dir=path.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            json.dump(value, stream, ensure_ascii=False, indent=2)
-            stream.write("\n")
-            stream.flush()
-            os.fsync(stream.fileno())
-        if mode is not None and sys.platform != "win32":
-            os.chmod(filename, mode)
-        os.replace(filename, path)
-    finally:
-        if os.path.exists(filename):
-            os.unlink(filename)
-
-
-def load_config(root: Path) -> dict:
-    config = DEFAULTS | read_json(root / "config.json")
-    for bool_key in ("enabled", "allow_pbtxt_fallback", "use_env_proxy"):
-        if not isinstance(config[bool_key], bool):
-            raise ValueError(f"{bool_key} 必须是布尔值")
-    for key, lower, upper in (
-        ("recent_turns", 3, 10),
-        ("max_context_chars", 3000, 20000),
-        ("model_timeout_seconds", 10, 180),
-        ("max_parallel_workers", 1, 8),
-        ("max_tokens", 64, 1024),
-    ):
-        if type(config[key]) is not int or not lower <= config[key] <= upper:
-            raise ValueError(f"{key} 必须在 {lower}～{upper} 之间")
-    temp = config["temperature"]
-    if not isinstance(temp, (int, float)) or isinstance(temp, bool) or not 0.0 <= float(temp) <= 1.5:
-        raise ValueError("temperature 必须在 0.0～1.5 之间")
-    config["temperature"] = float(temp)
-    if not isinstance(config["model"], str) or not config["model"].strip():
-        raise ValueError("model 不能为空")
-    if not isinstance(config["base_url"], str) or not config["base_url"].strip():
-        raise ValueError("base_url 不能为空")
-    if not isinstance(config.get("api_key"), str):
-        raise ValueError("api_key 必须是字符串")
-    if not isinstance(config.get("extra_emojis"), list) or not all(
-        isinstance(item, str) for item in config["extra_emojis"]
-    ):
-        raise ValueError("extra_emojis 必须是字符串列表")
-    return config
-
-
-def mask_secret(value: str) -> str:
-    if not value:
-        return ""
-    if len(value) <= 8:
-        return "***"
-    return f"{value[:3]}***{value[-4:]}"
-
-
-def redact_config(config: dict) -> dict:
-    key_in_cfg = str(config.get("api_key") or "").strip()
-    effective_key = resolve_api_key(config)
-    source = "config" if key_in_cfg else ("env" if effective_key else "none")
-    redacted = {k: v for k, v in config.items() if k != "api_key"}
-    redacted["api_key_configured"] = bool(effective_key)
-    redacted["api_key_source"] = source
-    redacted["api_key_masked"] = mask_secret(effective_key)
-    return redacted
 
 
 def valid_id(value: str) -> str:
@@ -751,6 +672,27 @@ def dispatch_hook(root: Path, config: dict) -> None:
     )
 
 
+def collect_status_snapshot(root: Path, config: dict, *, log_limit: int = 20) -> dict:
+    threads_dir = root / "threads"
+    tracked = len(list(threads_dir.glob("*.json"))) if threads_dir.is_dir() else 0
+    logs_dir = root / "logs"
+    recent_logs = []
+    if logs_dir.is_dir():
+        for lp in sorted(logs_dir.glob("*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True)[:max(1, log_limit)]:
+            lines = [ln for ln in lp.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()]
+            if lines:
+                try:
+                    recent_logs.append({"conversation_id": lp.stem, **json.loads(lines[-1])})
+                except ValueError:
+                    pass
+    return {
+        "config": redact_config(config),
+        "data_dir": str(root),
+        "tracked_conversations": tracked,
+        "recent_events": recent_logs,
+    }
+
+
 def doctor(
     backend: AntigravityBackend,
     root: Path,
@@ -825,6 +767,31 @@ def main() -> int:
     p.add_argument("--allow-pbtxt-fallback", action=argparse.BooleanOptionalAction, default=None)
     p.add_argument("--use-env-proxy", action=argparse.BooleanOptionalAction, default=None)
 
+    p_profiles = sub.add_parser("profiles", help="管理多模型预设（list / save / use / delete）")
+    prof_sub = p_profiles.add_subparsers(dest="profile_action", required=True)
+    prof_sub.add_parser("list", help="列出所有模型预设与当前激活项")
+
+    ps = prof_sub.add_parser("save", help="新增或更新指定 ID 的模型预设")
+    ps.add_argument("profile_id", help="预设唯一 ID（字母、数字、连字符或下划线）")
+    ps.add_argument("--name", help="预设显示名称")
+    ps.add_argument("--base-url")
+    ps.add_argument("--api-key")
+    ps.add_argument("--api-key-stdin", action="store_true", help="从标准输入读取 api_key")
+    ps.add_argument("--clear-api-key", action="store_true")
+    ps.add_argument("--model")
+    ps.add_argument("--provider")
+    ps.add_argument("--temperature", type=float)
+    ps.add_argument("--max-tokens", type=int)
+    ps.add_argument("--timeout", type=int)
+    ps.add_argument("--use-env-proxy", action=argparse.BooleanOptionalAction, default=None)
+    ps.add_argument("--activate", action="store_true", help="保存后立即切换为当前模型")
+
+    pu = prof_sub.add_parser("use", help="切换当前使用的模型预设")
+    pu.add_argument("profile_id")
+
+    pd = prof_sub.add_parser("delete", help="删除指定模型预设")
+    pd.add_argument("profile_id")
+
     p = sub.add_parser("set", help="零外部模型费用：直接按规范写入指定标题")
     p.add_argument("conversation_id", nargs="?", help="会话 ID（默认 ANTIGRAVITY_CONVERSATION_ID）")
     p.add_argument("--title", required=True, help="符合「emoji 对象｜目标」规范的标题")
@@ -886,57 +853,101 @@ def main() -> int:
                 audit(root, cid, {**result, "has_ls_env": payload.get("has_ls_env")})
             return 0
 
-        if args.command in ("pause", "resume", "configure"):
-            config_path = root / "config.json"
-            changes = read_json(config_path)
-            if args.command in ("pause", "resume"):
-                changes["enabled"] = args.command == "resume"
-            else:
-                if args.base_url:
-                    changes["base_url"] = args.base_url.strip().rstrip("/")
-                if args.clear_api_key:
-                    changes["api_key"] = ""
-                elif args.api_key_stdin:
-                    changes["api_key"] = sys.stdin.read().strip()
-                elif args.api_key is not None:
-                    changes["api_key"] = args.api_key.strip()
-                if args.model:
-                    changes["model"] = args.model.strip()
-                if args.provider:
-                    changes["provider"] = args.provider.strip()
-                if args.temperature is not None:
-                    changes["temperature"] = args.temperature
-                if args.max_tokens is not None:
-                    changes["max_tokens"] = args.max_tokens
-                if args.timeout is not None:
-                    changes["model_timeout_seconds"] = args.timeout
-                if args.allow_pbtxt_fallback is not None:
-                    changes["allow_pbtxt_fallback"] = args.allow_pbtxt_fallback
-                if args.use_env_proxy is not None:
-                    changes["use_env_proxy"] = args.use_env_proxy
-            atomic_json(config_path, changes, mode=0o600)
-            print(json.dumps(redact_config(load_config(root)), ensure_ascii=False, indent=2))
+        if args.command in ("pause", "resume"):
+            next_cfg = set_enabled(root, args.command == "resume")
+            print(json.dumps(redact_config(next_cfg), ensure_ascii=False, indent=2))
             return 0
 
+        if args.command == "configure":
+            updates: dict = {}
+            if args.base_url:
+                updates["base_url"] = args.base_url.strip().rstrip("/")
+            if args.clear_api_key:
+                updates["clear_api_key"] = True
+            elif args.api_key_stdin:
+                updates["api_key"] = sys.stdin.read().strip()
+            elif args.api_key is not None:
+                updates["api_key"] = args.api_key.strip()
+            if args.model:
+                updates["model"] = args.model.strip()
+            if args.provider:
+                updates["provider"] = args.provider.strip()
+            if args.temperature is not None:
+                updates["temperature"] = args.temperature
+            if args.max_tokens is not None:
+                updates["max_tokens"] = args.max_tokens
+            if args.timeout is not None:
+                updates["model_timeout_seconds"] = args.timeout
+            if args.allow_pbtxt_fallback is not None:
+                updates["allow_pbtxt_fallback"] = args.allow_pbtxt_fallback
+            if args.use_env_proxy is not None:
+                updates["use_env_proxy"] = args.use_env_proxy
+            next_cfg = update_legacy_configure(root, updates)
+            print(json.dumps(redact_config(next_cfg), ensure_ascii=False, indent=2))
+            return 0
+
+        if args.command == "profiles":
+            action = args.profile_action
+            if action == "list":
+                redacted = redact_config(config)
+                print(json.dumps({
+                    "active_profile": redacted["active_profile"],
+                    "profiles": redacted["profiles"],
+                    "provider_templates": PROVIDER_TEMPLATES,
+                }, ensure_ascii=False, indent=2))
+                return 0
+            if action == "save":
+                payload: dict = {"id": args.profile_id}
+                if args.name:
+                    payload["name"] = args.name.strip()
+                if args.base_url:
+                    payload["base_url"] = args.base_url.strip().rstrip("/")
+                if args.clear_api_key:
+                    payload["clear_api_key"] = True
+                elif args.api_key_stdin:
+                    payload["api_key"] = sys.stdin.read().strip()
+                elif args.api_key is not None:
+                    payload["api_key"] = args.api_key.strip()
+                if args.model:
+                    payload["model"] = args.model.strip()
+                if args.provider:
+                    payload["provider"] = args.provider.strip()
+                if args.temperature is not None:
+                    payload["temperature"] = args.temperature
+                if args.max_tokens is not None:
+                    payload["max_tokens"] = args.max_tokens
+                if args.timeout is not None:
+                    payload["model_timeout_seconds"] = args.timeout
+                if args.use_env_proxy is not None:
+                    payload["use_env_proxy"] = args.use_env_proxy
+                next_cfg, saved_id = save_profile(root, payload, activate=args.activate)
+                redacted = redact_config(next_cfg)
+                print(json.dumps({
+                    "saved_profile_id": saved_id,
+                    "active_profile": redacted["active_profile"],
+                    "profiles": redacted["profiles"],
+                }, ensure_ascii=False, indent=2))
+                return 0
+            if action == "use":
+                next_cfg = switch_profile(root, args.profile_id)
+                redacted = redact_config(next_cfg)
+                print(json.dumps({
+                    "active_profile": redacted["active_profile"],
+                    "config": redacted,
+                }, ensure_ascii=False, indent=2))
+                return 0
+            if action == "delete":
+                next_cfg = delete_profile(root, args.profile_id)
+                redacted = redact_config(next_cfg)
+                print(json.dumps({
+                    "deleted_profile_id": args.profile_id,
+                    "active_profile": redacted["active_profile"],
+                    "profiles": redacted["profiles"],
+                }, ensure_ascii=False, indent=2))
+                return 0
+
         if args.command == "status":
-            threads_dir = root / "threads"
-            tracked = len(list(threads_dir.glob("*.json"))) if threads_dir.is_dir() else 0
-            logs_dir = root / "logs"
-            recent_logs = []
-            if logs_dir.is_dir():
-                for lp in sorted(logs_dir.glob("*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True)[:10]:
-                    lines = [ln for ln in lp.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()]
-                    if lines:
-                        try:
-                            recent_logs.append({"conversation_id": lp.stem, **json.loads(lines[-1])})
-                        except ValueError:
-                            pass
-            print(json.dumps({
-                "config": redact_config(config),
-                "data_dir": str(root),
-                "tracked_conversations": tracked,
-                "recent_events": recent_logs,
-            }, ensure_ascii=False, indent=2))
+            print(json.dumps(collect_status_snapshot(root, config, log_limit=10), ensure_ascii=False, indent=2))
             return 0
 
         if args.command == "usage":

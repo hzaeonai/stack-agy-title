@@ -11,7 +11,7 @@
 <p>
   <a href="LICENSE"><img src="https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-MIT-eab308?style=flat-square" alt="许可证 · MIT"></a>
   <img src="https://img.shields.io/badge/Python-3.9%2B-3776ab?style=flat-square" alt="Python 3.9+">
-  <img src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-0.1.0-16a34a?style=flat-square" alt="版本 · 0.1.0">
+  <img src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-0.2.0-16a34a?style=flat-square" alt="版本 · 0.2.0">
 </p>
 
 </div>
@@ -96,7 +96,7 @@ https://github.com/hzaeonai/stack-agy-title
 
 当返回 `"status": "renamed"` 且 `"write_backend": "conversation_service"` 时，侧边栏会立即热刷新为规范标题。你也可以发送 `扫描并预览需要整理的历史对话标题` 批量整理旧会话。
 
-3. **可选：开启后台 `Stop` Hook 自动整理**（传入你的 DeepSeek 或 OpenAI 兼容接口信息，推荐用 stdin 传密钥以避免命令行历史留痕）：
+3. **可选：开启后台 `Stop` Hook 自动整理或打开可视化设置面板**（传入你的 DeepSeek 或 OpenAI 兼容接口信息，推荐用 stdin 传密钥以避免命令行历史留痕）：
 
 ```bash
 RUN="$HOME/.gemini/config/plugins/stack-agy-title/skills/stack-agy-title/scripts/run.py"
@@ -104,13 +104,16 @@ printf '%s' '你的API_KEY' | python3 "$RUN" configure --base-url "https://api.d
 python3 "$RUN" doctor --test-api
 ```
 
+或者在 Antigravity 左侧边栏 / 辅助面板 `+` 菜单点击 **标题设置**（或在对话中说「打开 stack-agy-title 标题设置面板切换模型」），即可可视化新增多模型预设、一键切换模型与测试 API 连通性（首次启用 MCP App 时需重载插件或重启一次 Antigravity）。
+
 `doctor --test-api` 返回 `"ok": true` 后，新对话每轮结束都会在后台非阻塞触发更新；未注入本地服务变量的后台 Hook 会原子写入 `~/.gemini/antigravity/annotations/<id>.pbtxt`（桌面端重载或刷新会话后同步），对话内执行 `set` / `rename --apply` 则即时热刷新。
 
-**你会得到** · 在 Antigravity 插件列表启用 stack-agy-title 后，对话内改名可即时热刷新侧边栏；配置外部 API Key 后，每轮对话结束后台自动维护标题且不覆写手动标题。
+**你会得到** · 在 Antigravity 插件列表启用 stack-agy-title 后，可通过 MCP App 设置面板一键切换多模型预设，对话内改名可即时热刷新侧边栏；配置外部 API Key 后，每轮对话结束后台自动维护标题且不覆写手动标题。
 
 ## 亮点
 
 - 11 类个人 emoji 规范：覆盖架构、预研、开发、学习、汇报、调研、文档、环境配置、知识整理、设计原型与讨论，自动规范化 emoji 变体并过滤路径与密钥前缀。
+- 可视化设置面板与多模型预设：纯 Python 标准库 stdio MCP Server + 单文件 MCP App UI（零第三方运行时依赖，约 22 MB 内存占用），API Key 仅由 App-Only 工具保存于本机 0600 文件，不经过对话模型。
 - 未配置外部 API 也可使用：对话内主 Agent 拟标题并调用 set 热刷新侧边栏，或用 batch --list-only 扫描历史会话后逐条写回，Stop Hook 零开销静默跳过。
 - 自带 DeepSeek / OpenAI 兼容 API 后台自动整理：纯 Python 标准库直连 /chat/completions，不依赖 agy CLI，支持 response\_format 回退与瞬时错误自动重试。
 - 防误改与并发保护：手动改名后自动锁定会话，跳过纯确认回复与同轮重复触发，内置文件锁、并发槽位与同项目防重名检测。
@@ -148,7 +151,14 @@ python3 plugin/skills/stack-agy-title/scripts/run.py usage --days 30
 python3 plugin/skills/stack-agy-title/scripts/run.py batch --list-only --limit 20
 ```
 
-**6. 运行全部单元测试**
+**6. 查看或切换多模型预设**
+
+```sh
+python3 plugin/skills/stack-agy-title/scripts/run.py profiles list
+python3 plugin/skills/stack-agy-title/scripts/run.py profiles use <预设ID>
+```
+
+**7. 运行全部单元测试**
 
 ```sh
 python3 -m unittest discover -s tests -v
@@ -156,7 +166,7 @@ python3 -m unittest discover -s tests -v
 
 ## 使用指南
 
-[技能说明与工作流](plugin/skills/stack-agy-title/SKILL.md) · [命名提示词与分类细则](plugin/prompts/naming.md) · [插件清单](plugin/plugin.json) · [Stop Hook 配置](plugin/hooks.json) · [单元测试套件](tests/test_stack_agy_title.py)
+[技能说明与工作流](plugin/skills/stack-agy-title/SKILL.md) · [命名提示词与分类细则](plugin/prompts/naming.md) · [插件清单](plugin/plugin.json) · [MCP 服务配置](plugin/mcp_config.json) · [Stop Hook 配置](plugin/hooks.json) · [单元测试套件](tests/test_stack_agy_title.py)
 
 <a name="license"></a>
 

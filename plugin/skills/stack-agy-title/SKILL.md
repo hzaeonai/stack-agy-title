@@ -67,8 +67,20 @@ description: >-
 2. 把「原标题 → 建议新标题」清单展示给用户确认（可让用户剔除或调整单条）。
 3. 用户确认后，逐条用 `set <UUID> --title "..."`（主 Agent 拟定时，零费用）或 `batch --apply --limit 20`（使用外部 API 时）写回并热刷新。
 
-### 3. DeepSeek / OpenAI 兼容后台 Hook 管理
-- **配置 `base_url` 与 `api_key`**（写入 `0600` 权限 `config.json`，输出自动脱敏；推荐通过 stdin 传入密钥避免命令行历史记录）：
+### 3. 可视化设置面板与多模型预设（MCP App + Profiles）
+- **在 Antigravity 客户端直接切换模型**：
+  - 点击左侧边栏「**标题设置**」或右侧辅助面板 `+` 菜单打开设置面板，或让助手调用 MCP 工具 `open_title_settings`。
+  - 支持多模型预设一键切换、新增/编辑预设、一键连通性测试、全局后台自动命名开关以及最近记录与用量查看；面板中的 API Key 通过 `visibility: ["app"]` 工具直接读写本机 `0600` 文件，不经过对话模型。
+- **CLI 管理多模型预设**：
+  ```bash
+  python3 <RUN> profiles list
+  printf '%s' "$KEY" | python3 <RUN> profiles save official --name "DeepSeek 官方" --base-url "https://api.deepseek.com" --model "deepseek-chat" --api-key-stdin --activate
+  python3 <RUN> profiles use official
+  python3 <RUN> profiles delete official
+  ```
+
+### 4. DeepSeek / OpenAI 兼容后台 Hook 管理
+- **配置当前预设的 `base_url` 与 `api_key`**（写入 `0600` 权限 `config.json`，输出自动脱敏；推荐通过 stdin 传入密钥避免命令行历史记录）：
   ```bash
   printf '%s' "$KEY" | python3 <RUN> configure --base-url "https://api.deepseek.com" --model "deepseek-chat" --api-key-stdin
   ```
