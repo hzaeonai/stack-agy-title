@@ -126,6 +126,12 @@ body {
   padding-bottom: 2px;
 }
 
+.hosted-top-header { gap: 10px; }
+.hosted-top-header .header-actions { margin-inline-start: auto; justify-content: flex-end; }
+@media (max-width: 650px) {
+  .hosted-top-header .segmented { order: 2; }
+}
+
 .brand-mark {
   display: flex;
   align-items: center;

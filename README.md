@@ -106,6 +106,8 @@ python3 "$RUN" doctor --test-api
 
 或者在 Antigravity 左侧边栏 / 辅助面板 `+` 菜单点击 **标题设置**（或在对话中说「打开 stack-agy-title 标题设置面板切换模型」），即可可视化新增多模型预设、一键切换模型与测试 API 连通性（首次启用 MCP App 时需重载插件或重启一次 Antigravity）。
 
+从左栏打开标题设置后，用 Antigravity 左上角的后退箭头回到刚才的对话。
+
 `doctor --test-api` 返回 `"ok": true` 后，新对话每轮结束都会在后台非阻塞触发更新；未注入本地服务变量的后台 Hook 会原子写入 `~/.gemini/antigravity/annotations/<id>.pbtxt`（桌面端重载或刷新会话后同步），对话内执行 `set` / `rename --apply` 则即时热刷新。
 
 **你会得到** · 在 Antigravity 插件列表启用 stack-agy-title 后，可通过 MCP App 设置面板一键切换多模型预设，对话内改名可即时热刷新侧边栏；配置外部 API Key 后，每轮对话结束后台自动维护标题且不覆写手动标题。

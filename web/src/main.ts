@@ -730,6 +730,8 @@ function render(): void {
   }
 
   const cfg = stateData.config;
+  const hostedPane = app.getHostVersion()?.name === 'Antigravity' &&
+    app.getHostContext()?.containerDimensions === undefined;
   const noticeHtml = statusNotice
     ? `<div class="notice-banner ${statusNotice.kind}" style="margin-top:0;">${esc(statusNotice.text)}</div>`
     : '';
@@ -745,11 +747,11 @@ function render(): void {
 
   rootEl.innerHTML = `
     <div class="app-shell">
-      <header class="top-header">
-        <div class="brand-mark">
+      <header class="top-header${hostedPane ? ' hosted-top-header' : ''}">
+        ${hostedPane ? '' : `<div class="brand-mark">
           <img width="16" height="16" src="__TITLE_LOGO_DATA_URI__" alt="" />
           <span class="brand-title">标题设置</span>
-        </div>
+        </div>`}
 
         <nav class="segmented" role="tablist" aria-label="stack-agy-title 导航">
           <button type="button" class="seg-btn ${activeTab === 'models' ? 'active' : ''}" data-action="tab" data-tab="models">
@@ -766,7 +768,7 @@ function render(): void {
           </button>
         </nav>
 
-        <div class="row">
+        <div class="row header-actions">
           <button type="button" class="btn subtle" data-action="refresh" ${busy ? 'disabled' : ''}>
             ${iconRefresh()}
             刷新
@@ -786,7 +788,7 @@ function render(): void {
       </header>
 
       ${noticeHtml}
-      <main>${bodyHtml}</main>
+      <main${hostedPane ? ' aria-label="标题设置"' : ''}>${bodyHtml}</main>
     </div>
   `;
 }
