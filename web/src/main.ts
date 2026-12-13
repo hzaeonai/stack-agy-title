@@ -148,20 +148,6 @@ function esc(value: unknown): string {
     .replace(/'/g, '&#39;');
 }
 
-function brandMiniIcon(): string {
-  return `
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" style="flex-shrink:0">
-      <circle cx="12" cy="12" r="9.75" stroke="var(--text-main)" stroke-opacity="0.22" stroke-width="1.85" />
-      <path d="M 14.52 2.58 A 9.75 9.75 0 1 0 21.42 9.48" stroke="var(--text-main)" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" />
-      <line x1="18.6" y1="3.6" x2="18.6" y2="7.2" stroke="var(--text-main)" stroke-width="1.85" stroke-linecap="round" />
-      <line x1="16.8" y1="5.4" x2="20.4" y2="5.4" stroke="var(--text-main)" stroke-width="1.85" stroke-linecap="round" />
-      <line x1="7.5" y1="10.2" x2="10.4" y2="10.2" stroke="var(--text-main)" stroke-width="1.85" stroke-linecap="round" />
-      <line x1="12.6" y1="10.2" x2="16.5" y2="10.2" stroke="var(--text-main)" stroke-width="1.85" stroke-linecap="round" />
-      <line x1="7.5" y1="14.2" x2="14.8" y2="14.2" stroke="var(--text-main)" stroke-width="1.85" stroke-linecap="round" />
-    </svg>
-  `;
-}
-
 function iconSliders(): string {
   return '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>';
 }
@@ -761,7 +747,7 @@ function render(): void {
     <div class="app-shell">
       <header class="top-header">
         <div class="brand-mark">
-          ${brandMiniIcon()}
+          <img width="16" height="16" src="__TITLE_LOGO_DATA_URI__" alt="" />
           <span class="brand-title">标题设置</span>
         </div>
 

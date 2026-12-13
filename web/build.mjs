@@ -21,7 +21,8 @@ const built = await esbuild.build({
   write: false
 });
 
-const js = built.outputFiles[0].text;
+const logo = fs.readFileSync(path.resolve(__dirname, '../plugin/assets/logo.svg')).toString('base64');
+const js = built.outputFiles[0].text.replace('__TITLE_LOGO_DATA_URI__', 'data:image/svg+xml;base64,' + logo);
 // 防止内联脚本/样式意外闭合标签
 const safeCss = css.replace(/<\/style>/gi, '<\\/style>');
 const safeJs = js.replace(/<\/script>/gi, '<\\/script>');
