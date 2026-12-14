@@ -753,16 +753,16 @@ function render(): void {
           <span class="brand-title">标题设置</span>
         </div>`}
 
-        <nav class="segmented" role="tablist" aria-label="stack-agy-title 导航">
-          <button type="button" class="seg-btn ${activeTab === 'models' ? 'active' : ''}" data-action="tab" data-tab="models">
+        <nav class="segmented" aria-label="标题设置导航">
+          <button type="button" class="seg-btn ${activeTab === 'models' ? 'active' : ''}" ${activeTab === 'models' ? 'aria-current="page"' : ''} data-action="tab" data-tab="models">
             ${iconSliders()}
             模型预设
           </button>
-          <button type="button" class="seg-btn ${activeTab === 'activity' ? 'active' : ''}" data-action="tab" data-tab="activity">
+          <button type="button" class="seg-btn ${activeTab === 'activity' ? 'active' : ''}" ${activeTab === 'activity' ? 'aria-current="page"' : ''} data-action="tab" data-tab="activity">
             ${iconActivity()}
             记录与用量
           </button>
-          <button type="button" class="seg-btn ${activeTab === 'advanced' ? 'active' : ''}" data-action="tab" data-tab="advanced">
+          <button type="button" class="seg-btn ${activeTab === 'advanced' ? 'active' : ''}" ${activeTab === 'advanced' ? 'aria-current="page"' : ''} data-action="tab" data-tab="advanced">
             ${iconSettings()}
             高级设置
           </button>
@@ -775,7 +775,7 @@ function render(): void {
           </button>
           <button
             type="button"
-            class="btn ${cfg.enabled ? '' : 'subtle'}"
+            class="btn subtle"
             role="switch"
             aria-checked="${cfg.enabled ? 'true' : 'false'}"
             data-action="toggle-enabled"
@@ -802,6 +802,7 @@ async function handleAction(target: HTMLElement): Promise<void> {
     if (tab === 'models' || tab === 'activity' || tab === 'advanced') {
       activeTab = tab;
       render();
+      rootEl.querySelector<HTMLButtonElement>('.seg-btn[aria-current="page"]')?.focus();
     }
     return;
   }

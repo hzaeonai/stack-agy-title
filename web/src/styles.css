@@ -60,7 +60,7 @@ body {
   padding: 0;
   background: var(--bg-page);
   color: var(--text-main);
-  font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "PingFang SC", sans-serif);
+  font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif);
   font-size: 13px;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
@@ -68,18 +68,16 @@ body {
 
 .app-shell {
   min-height: 100vh;
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 24px 28px 44px;
+  width: 100%;
+  padding: 24px 16px 44px;
   display: flex;
   flex-direction: column;
   gap: 20px;
 }
 
-@media (max-width: 560px) {
+@media (max-width: 520px) {
   .app-shell {
-    padding: 16px 14px 28px;
-    gap: 14px;
+    padding: 16px 14px 32px;
   }
 }
 
@@ -121,14 +119,15 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 16px;
   flex-wrap: wrap;
-  padding-bottom: 2px;
+  padding-bottom: 4px;
 }
 
+.top-header .header-actions { gap: 6px; }
 .hosted-top-header { gap: 10px; }
 .hosted-top-header .header-actions { margin-inline-start: auto; justify-content: flex-end; }
-@media (max-width: 650px) {
+@media (max-width: 840px) {
   .hosted-top-header .segmented { order: 2; }
 }
 
